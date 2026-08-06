@@ -1,0 +1,49 @@
+[project]
+name = "asl-recognition"
+version = "0.1.0"
+description = "Reproducible ASL alphabet image-classification laboratory"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [{name = "Luis Fernando Mendoza Alvarez"}]
+requires-python = ">=3.13"
+dependencies = [
+  "kaggle>=2.2.0", "matplotlib>=3.10", "numpy>=2.2", "pandas>=2.2",
+  "pillow>=11.0", "pyyaml>=6.0", "scikit-image>=0.25",
+  "scikit-learn>=1.6", "seaborn>=0.13", "torch>=2.7", "torchvision>=0.22",
+]
+
+[dependency-groups]
+dev = ["ipykernel>=7.0", "jupyter>=1.1", "mypy>=1.15", "nbclient>=0.10", "nbformat>=5.10", "pandas-stubs>=2.2", "pytest>=8.3", "ruff>=0.11", "types-pyyaml>=6.0"]
+
+[project.scripts]
+asl = "asl_recognition.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "asl_recognition"
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["notebooks"]
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501", "E701", "E702"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+[tool.mypy]
+python_version = "3.13"
+packages = ["asl_recognition"]
+ignore_missing_imports = true
+strict = true

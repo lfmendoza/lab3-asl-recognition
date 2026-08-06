@@ -1,0 +1,13 @@
+profile: smoke
+seed: 19644
+image_size: 64
+samples_per_class: 8
+split: [0.70, 0.15, 0.15]
+epochs: 1
+batch_size: 16
+learning_rate: 0.001
+weight_decay: 0.0001
+dropout: 0.25
+channels: [8, 16]
+synthetic: true
+

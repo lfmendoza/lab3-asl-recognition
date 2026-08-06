@@ -1,0 +1,16 @@
+profile: standard
+seed: 19644
+image_size: 64
+samples_per_class: 500
+split: [0.70, 0.15, 0.15]
+epochs: 15
+tuning_epochs: 4
+early_stopping_patience: 3
+batch_size: 64
+learning_rate: 0.001
+weight_decay: 0.0001
+dropout: 0.30
+channels: [24, 48, 96]
+synthetic: false
+tuning_trials_per_cnn: 4
+

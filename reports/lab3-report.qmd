@@ -1,0 +1,95 @@
+---
+title: "Laboratorio 3: Reconocimiento de Lenguaje de Señas ASL"
+subtitle: "CC3084 Data Science — Semestre II 2026"
+author: "Luis Fernando Mendoza Alvarez — 19644"
+format:
+  html: {toc: true, embed-resources: true}
+  pdf: {toc: true, documentclass: scrreprt, keep-tex: false}
+lang: es
+execute: {echo: false, warning: false}
+---
+
+# Resumen
+
+Este documento describe un prototipo reproducible para clasificar letras aisladas de ASL en imágenes estáticas. La implementación contempla 29 clases (A–Z, DELETE, NOTHING y SPACE), prevención explícita de leakage y cuatro familias de modelos. **Los resultados standard, la comparación final y las fotografías propias están pendientes**; las métricas smoke disponibles proceden de datos sintéticos y no constituyen evidencia de desempeño sobre ASL. Por ello, este informe no afirma que el laboratorio esté terminado.
+
+# Contexto y objetivo
+
+SignBridge plantea reconocimiento letra por letra frente a cámara. El alcance aquí es clasificación de una pose aislada, no traducción completa ni reconocimiento continuo de lenguaje. ASL posee estructura lingüística y movimiento; un clasificador de fotografías no la representa por completo.
+
+# Dataset
+
+La única fuente autorizada es *ASL Alphabet* de Kaggle (`grassknoted/asl-alphabet`): aproximadamente 87,000 JPG RGB de 200×200, 3,000 por clase. El set oficial de prueba es insuficiente para evaluación, por lo que se deriva un split del train original. No se redistribuyen las imágenes y se respetan licencia/términos de Kaggle.
+
+# Preguntas de EDA
+
+La corrida standard debe responder con evidencia real: cantidad y balance; formatos, resoluciones y canales; inválidos; brillo, contraste y color; variabilidad intraclase; semejanza M/N/S y U/V/R; duplicados; y posibles efectos visuales de fondo, iluminación, mano y cámara. Sin etiquetas demográficas confiables no se harán inferencias sobre tono de piel. Se mostrarán al menos cinco letras y varias muestras de una. Las figuras se incorporarán únicamente cuando existan resultados reales.
+
+# Split y prevención de leakage
+
+Los nombres incorporan letra e índice numérico (por ejemplo, `A1.jpg` a `A3000.jpg`), compatible con una secuencia de adquisición. Un split aleatorio por archivo puede colocar frames casi idénticos en particiones distintas. La política implementada ordena numéricamente cada clase, toma una submuestra determinista y asigna bloques contiguos 70/15/15 a train/validation/test. Se validan rutas disjuntas y hashes perceptuales sin cruces. Test no interviene en tuneo, early stopping ni selección.
+
+# Preprocesamiento
+
+Orden: corrección EXIF, conversión RGB, redimensionamiento a 64×64, tensor y normalización por canal calculada exclusivamente sobre train. Las imágenes originales son cuadradas; el resize no cambia su relación de aspecto. Validation/test usan exactamente las estadísticas de train.
+
+# CNN 1
+
+CNN compacta de dos bloques convolución–ReLU–pooling y clasificador con dropout. Reduce costo de CPU, aunque su capa densa crece con el mapa espacial.
+
+# CNN 2
+
+CNN profunda de tres bloques con batch normalization, ReLU y pooling, seguida de global average pooling y dropout. Controla parámetros y separa extracción espacial de clasificación.
+
+# Tuneo
+
+La búsqueda acotada considera learning rate, canales, dropout, weight decay y batch size, con máximo cuatro configuraciones por CNN, pocas épocas y early stopping. Se registran semilla, duración, best validation loss, métricas de validation y checkpoint. El ganador se reentrena y test se consulta una sola vez.
+
+# Fully connected
+
+La MLP aplana 12,288 entradas y usa hidden size/dropout configurables; se probarán al menos dos configuraciones. Tiene muchos parámetros y pierde la estructura espacial local que aprovecha una CNN.
+
+# HOG + SVM
+
+HOG captura contornos y orientaciones relevantes de la mano. LinearSVC es viable en CPU y evita el costo de un kernel SVM sobre miles de vectores densos. Se variarán celdas/bloques HOG y varios valores de C, seleccionando solo en validation.
+
+# Augmentation
+
+El experimento controlado compara la misma CNN y split sin/con rotación, traslación, zoom y perturbaciones leves de brillo/contraste/color. No se aplica flip horizontal: reflejar una mano puede cambiar lateralidad, orientación o significado y no garantiza una muestra válida de la misma clase. Tampoco se usan deformaciones extremas.
+
+# Comparación y evaluación
+
+Todos los modelos reportarán accuracy, balanced accuracy, macro precision/recall/F1, top-3 cuando aplique, duración, latencia y parámetros. La selección prioriza macro F1 y comportamiento por clase, no solo accuracy. La tabla, matriz de confusión, curvas y errores representativos quedan pendientes de la corrida standard real.
+
+# Análisis de errores
+
+Se examinarán pares más confundidos, especialmente M/N/S y U/V/R, junto con iluminación, fondo y encuadre. J y Z normalmente incluyen movimiento en ASL; tratarlas como poses estáticas omite su trayectoria temporal y limita la validez del modelo.
+
+# Fotografías propias
+
+No se encontraron fotografías reales bajo la ubicación privada esperada. Faltan cinco letras distintas por integrante, confirmar todos los integrantes y obtener consentimiento para incluir derivados. Cuando existan, se aplicará el preprocessing final, se registrará top-3/confianza, acierto, resultados por integrante/global y una cuadrícula; nunca se usarán para tuneo.
+
+# Accesibilidad y sesgo
+
+El desempeño puede variar por iluminación, fondo, ángulo, distancia, tamaño de mano, lateralidad, cámara y resolución. No hay etiquetas confiables para evaluar tono de piel por subgrupos; cualquier conclusión demográfica sería improcedente. Fotografías caseras introducen *domain shift* respecto de Kaggle. J/Z requieren video, y una población limitada no representa usuarios de ASL.
+
+Un sistema responsable requiere dataset diverso/documentado; etiquetas válidas y evaluación por subgrupos; localización de manos; video para movimiento; calibración y umbral de abstención; pruebas participativas con personas sordas y usuarios de ASL; privacidad por diseño/procesamiento local; medición de latencia; y monitoreo posterior. Imágenes biométricas exigen consentimiento, minimización y retención limitada.
+
+# Limitaciones
+
+No existen aún resultados standard, fotos reales ni evidencia de contribuciones de otros integrantes. El perfil smoke solo comprueba integración. La precisión de un dataset curado no demuestra accesibilidad ni generalización en campo.
+
+# Recomendaciones para SignBridge
+
+Recolectar video diverso con consentimiento, documentar procedencia y condiciones, separar participantes entre splits, detectar/localizar manos, calibrar probabilidades, abstenerse ante baja confianza, probar latencia en dispositivo y co-diseñar con la comunidad sorda. Evaluar frases y dinámica exige un modelo temporal distinto.
+
+# Conclusiones
+
+La infraestructura evita varias fuentes comunes de leakage y permite comparar modelos bajo un protocolo único. La conclusión empírica sobre el mejor modelo se pospone correctamente hasta completar la corrida standard y evaluación externa reales.
+
+# Referencias
+
+- Kaggle. *ASL Alphabet*, `grassknoted/asl-alphabet`.
+- Dalal, N. y Triggs, B. (2005). *Histograms of Oriented Gradients for Human Detection*.
+- PyTorch documentation. Reproducibility and deterministic algorithms.
+

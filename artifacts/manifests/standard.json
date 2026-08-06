@@ -1,0 +1,18 @@
+{
+  "profile": "standard",
+  "dataset": "grassknoted/asl-alphabet",
+  "source_images": 87000,
+  "sample_images": 14500,
+  "classes": 29,
+  "invalid_images": 0,
+  "split_counts": {
+    "train": 10150,
+    "validation": 2175,
+    "test": 2175
+  },
+  "manifest_sha256": "4512652b6ca528e76a767026ea434803e84106ef1f1335f2f8ebfa29bf12eb15",
+  "elapsed_seconds": 101.58178398099699,
+  "perceptual_hashes_crossing_splits": 157,
+  "sequence_policy": "per-class numeric-order contiguous blocks; 70/15/15",
+  "limitations": "Sequential blocks reduce adjacent-frame leakage; byte-identical duplicate overlap is rejected. Average-hash collisions are reported as a similarity diagnostic, not treated as proof of identity."
+}
