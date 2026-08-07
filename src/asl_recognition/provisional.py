@@ -35,6 +35,36 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _verify_source_files(manifest: pd.DataFrame, standard: pd.DataFrame) -> None:
+    """Verify source bytes when the ignored raw dataset is available.
+
+    Published artifacts must remain verifiable in CI, where ``data/raw`` is
+    intentionally absent. A partially available dataset is treated as an
+    error because it cannot provide trustworthy byte-level verification.
+    """
+    standard_hashes = set(standard["file_sha256"].astype(str))
+    paths: list[Path] = []
+    for row in manifest.to_dict("records"):
+        relative = Path(str(row["relative_path"]))
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError(f"Provisional source path must be repository-relative: {relative}")
+        digest = str(row["sha256"])
+        if re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+            raise ValueError(f"Invalid provisional SHA-256 for {relative}: {digest}")
+        if digest in standard_hashes:
+            raise ValueError(f"Provisional source overlaps the standard manifest: {relative}")
+        paths.append(ROOT / relative)
+
+    available = [path.is_file() for path in paths]
+    if any(available) and not all(available):
+        missing = [path.relative_to(ROOT).as_posix() for path, exists in zip(paths, available, strict=True) if not exists]
+        raise FileNotFoundError(f"Provisional source dataset is incomplete: {missing}")
+    if all(available):
+        for path, expected in zip(paths, manifest["sha256"].astype(str), strict=True):
+            if _sha256(path) != expected:
+                raise ValueError(f"Provisional source hash mismatch: {path.relative_to(ROOT)}")
+
+
 def locate_official_test(dataset_root: Path) -> Path:
     candidates = sorted(path for path in dataset_root.rglob("asl_alphabet_test") if path.is_dir())
     for candidate in candidates:
@@ -220,11 +250,7 @@ def verify_provisional(standard_manifest: Path = ROOT / "artifacts/manifests/sta
     assert manifest["sample_id"].is_unique and set(manifest["true_label"]) == set(PROVISIONAL_LABELS)
     assert len(manifest) == len(predictions) == 5 and manifest["provisional"].all()
     standard = pd.read_csv(standard_manifest)
-    assert not set(manifest["sha256"]) & set(standard["file_sha256"].astype(str))
-    standard_paths = {str(Path(value).resolve()) for value in standard["path"]}
-    for row in manifest.to_dict("records"):
-        path = ROOT / row["relative_path"]
-        assert path.is_file() and _sha256(path) == row["sha256"] and str(path.resolve()) not in standard_paths
+    _verify_source_files(manifest, standard)
     assert summary["provisional"] is True and summary["training_or_selection_performed"] is False
     assert summary["phase"] == "provisional inference rehearsal"
     assert WARNING_ES in (ROOT / "reports/lab3-report.qmd").read_text(encoding="utf-8")

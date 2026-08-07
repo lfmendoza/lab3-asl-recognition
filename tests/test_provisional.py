@@ -2,6 +2,7 @@ import inspect
 from pathlib import Path
 
 import pandas as pd
+import pytest
 import torch
 from PIL import Image
 from torch import nn
@@ -70,6 +71,31 @@ def test_provisional_module_contains_no_training_call() -> None:
     assert "optimizer" not in source.lower()
     assert ".backward(" not in source
     assert "training_or_selection_performed\": False" in source
+
+
+def test_source_verification_supports_absent_raw_dataset(tmp_path: Path, monkeypatch: object) -> None:
+    monkeypatch.setattr(provisional, "ROOT", tmp_path)  # type: ignore[attr-defined]
+    manifest = pd.DataFrame([{"relative_path": "data/raw/A/A2.jpg", "sha256": "a" * 64}])
+    standard = pd.DataFrame([{"file_sha256": "b" * 64}])
+
+    provisional._verify_source_files(manifest, standard)
+
+
+def test_source_verification_rejects_partial_raw_dataset(tmp_path: Path, monkeypatch: object) -> None:
+    monkeypatch.setattr(provisional, "ROOT", tmp_path)  # type: ignore[attr-defined]
+    present = tmp_path / "data/raw/A/A2.jpg"
+    present.parent.mkdir(parents=True)
+    present.write_bytes(b"source")
+    manifest = pd.DataFrame(
+        [
+            {"relative_path": "data/raw/A/A2.jpg", "sha256": provisional._sha256(present)},
+            {"relative_path": "data/raw/C/C2.jpg", "sha256": "a" * 64},
+        ]
+    )
+    standard = pd.DataFrame([{"file_sha256": "b" * 64}])
+
+    with pytest.raises(FileNotFoundError, match="incomplete"):
+        provisional._verify_source_files(manifest, standard)
 
 
 def test_provisional_marks_are_present() -> None:
