@@ -1,0 +1,4 @@
+model,evaluation,accuracy,macro_f1,independent_comparison
+HOG standard-v1,historical test v1,0.3752,0.3237,False
+MobileNetV3 improved-v2,historical test v2,0.4189,0.3798,False
+mobilenet_v3_small robust-v3,sealed audit v3,0.9338303821062441,0.930384205843398,True

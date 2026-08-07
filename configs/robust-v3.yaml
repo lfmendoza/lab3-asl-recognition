@@ -1,0 +1,23 @@
+profile: robust-v3
+seed: 19644
+image_size: 224
+batch_size: 64
+num_workers: 4
+torch_threads: 16
+group_window: 100
+train_windows: [0, 1, 2, 3, 11, 12, 13, 14, 15, 22, 23, 24, 25, 26, 27]
+validation_windows: [5, 6, 7, 8]
+audit_windows: [17, 18, 19, 20]
+screening_epochs: 3
+head_epochs: 5
+finalist_partial_epochs: 10
+refinement_epochs: 5
+early_stopping_patience: 3
+classifier_learning_rate: 0.001
+backbone_learning_rate: 0.0001
+refinement_learning_rate: 0.00003
+weight_decay: 0.0002
+label_smoothing: 0.1
+gradient_clip_norm: 1.0
+unfrozen_blocks: 3
+max_configurations: 5

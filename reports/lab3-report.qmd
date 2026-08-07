@@ -11,7 +11,7 @@ execute: {echo: false, warning: false}
 
 # Resumen
 
-Este documento evalúa un prototipo reproducible para clasificar letras aisladas de ASL en imágenes estáticas. Standard v1 comparó CNN, MLP y HOG + LinearSVC sobre 14,500 imágenes; HOG obtuvo macro F1 test 0.3237. Improved v2 reutilizó el manifest inmutable y aplicó MobileNetV3-Small preentrenada: la configuración elegida solo por validation obtuvo macro F1 test 0.3798, mejora absoluta de 0.0561. La separación por bloques revela una generalización mucho menor que train, resultado más prudente que un split aleatorio de frames vecinos. Las fotografías propias continúan pendientes; smoke sintético, standard v1 e improved v2 permanecen claramente separados.
+Este documento evalúa un prototipo reproducible para clasificar letras aisladas de ASL en imágenes estáticas. Standard v1 obtuvo macro F1 test 0.3237 e improved v2 0.3798 sobre el mismo manifest. Robust-v3 creó un protocolo independiente de 64,757 imágenes agrupadas: eligió MobileNetV3-Small solo por validation (macro F1 0.9891) y obtuvo 0.9304 en un audit abierto exactamente una vez, con brecha 0.0588. Los tests históricos no se reutilizaron para seleccionar v3 y los protocolos no son comparables como si compartieran holdout. Las fotografías propias continúan pendientes; smoke, v1, v2, v3 y ensayo provisional permanecen separados.
 
 # Contexto y objetivo
 
@@ -121,6 +121,55 @@ La configuración C quedó congelada antes de test. Su SHA-256, separado en grup
 
 V2 supera HOG v1 en macro F1 test por 0.0561 y en accuracy por 0.0437. El avance es real pero menor que la ventaja observada en validation: persiste el cambio entre bloques. F (F1 0.8421), DELETE (0.7852) y H (0.7738) fueron fuertes; R, U y X quedaron cerca de 0.05. Por tanto, MobileNet v2 pasa a ser el mejor clasificador interno medido, pero sigue lejos de calidad de despliegue.
 
+# Robust v3: protocolo agrupado y audit sellado
+
+La causa raíz de v2 no fue únicamente sobreajuste: la mediana de distancia Hamming aHash entre muestras consecutivas del manifest fue 3 y el paso mediano de índice fue 6, evidencia de frames correlacionados y cambios por secuencia. Fondo, brillo, escala y encuadre ofrecen atajos visuales. No se reabrió test v1/v2 para reconstruir logits o embeddings que no habían sido preservados. Durante la implementación v3 se detectó además que una continuación progresiva debía comparar su checkpoint de entrada como época 0; se detuvo la primera finalista antes de escribir checkpoint, se corrigió y se añadió una prueba.
+
+El manifest robust-v3 usa ventanas contiguas de 100 frames y buffers completos entre regiones. Reúne 64,757 imágenes: 43,500 train (1,500/clase), 11,600 validation (400/clase) y 9,657 audit (333/clase). Audit excluye todos los SHA-256 usados por standard v1/v2 y el ensayo provisional. Hay cero rutas, hashes exactos o grupos compartidos; 998 colisiones aHash entre splits se publican como señales de similitud, no como prueba de identidad. El hash canónico del manifest es `77c74553e146a348 74804b37fb9981b2 24fa859390a4f181 3e50cf8ead9d8bd6`.
+
+![Distribución por ventanas y balance robust-v3.](figures/robust-split-diagnostics.png){fig-pos="H"}
+
+Train usó 224×224, RandomResizedCrop, rotación/traslación moderadas, jitter de color, blur/perspectiva suaves y RandomErasing de baja probabilidad, sin flips. Validation/audit usaron EXIF, RGB, resize, center crop y normalización ImageNet deterministas. La cuadrícula de 64 ejemplos se inspeccionó antes de entrenar.
+
+![Auditoría visual de 64 transformaciones train.](figures/robust-augmentation-grid.png){fig-pos="H"}
+
+Se compararon cinco configuraciones de screening. ResNet18 congelada obtuvo macro F1 validation 0.8555 y fue eliminada por successive halving: era 0.1302 inferior y varias veces más lenta. MobileNet pasó de 0.9520 congelada a 0.9739 con fine-tuning, 0.9846 con augmentation y 0.9857 con label smoothing. Las dos mejores recibieron presupuesto adicional; C sin smoothing alcanzó 0.9885 y el refinamiento final llegó a 0.9891. El entrenamiento CPU acumulado fue 13,414 s (3.73 h).
+
+Los pesos oficiales fueron `MobileNet_V3_Small_Weights.IMAGENET1K_V1` (SHA-256 de caché `047dcff4…94f4e1f`) y `ResNet18_Weights.IMAGENET1K_V1` (`f37072fd…560e07ec`) con torchvision 0.28.0+cpu.
+
+| Etapa seleccionada | Macro F1 validation | Balanced acc. | Mejor época |
+|---|---:|---:|---:|
+| A MobileNet congelada | 0.9520 | 0.9522 | 3 |
+| C augmentation screening | 0.9846 | 0.9847 | 2 |
+| D smoothing screening | 0.9857 | 0.9858 | 2 |
+| C finalista | 0.9885 | 0.9885 | 7 |
+| F refinada | **0.9891** | **0.9892** | 1 |
+
+![Curvas validation de las etapas robust-v3.](figures/robust-training-curves.png){fig-pos="H"}
+
+Antes de audit se congeló F con hash de configuración `eebc8e54efb7ac04 e02fc8f9510fcccb 2275e1fb23afc90d 5d27adb2450e49b0` y hash de checkpoint `dcaf490d918c5c90 4a8e51b910639fc1 6eae568c0474d588 c6b4da1ed8734b0b`. Ruff, mypy, pytest y ShellCheck pasaron con audit_access_count=0. Audit se abrió exactamente una vez y no se modificó la configuración después.
+
+| Métrica audit robust-v3 | Valor |
+|---|---:|
+| Accuracy / balanced accuracy | 0.9338 |
+| Macro precision | 0.9480 |
+| Macro recall | 0.9338 |
+| Macro / weighted F1 | 0.9304 |
+| Top-3 accuracy | 0.9972 |
+| Log loss | 0.2933 |
+| Expected calibration error | 0.0451 |
+| Brecha macro F1 validation–audit | 0.0588 |
+
+El IC bootstrap estratificado 95% fue [0.9298, 0.9380] para accuracy y [0.9258, 0.9349] para macro F1. X fue la clase más débil (F1 0.5210; 197 errores X→S), seguida por R (0.7249; 138 R→U). Ninguna clase colapsó, pero estos errores impiden presentar el sistema como listo para producción.
+
+![Matriz de confusión del único audit robust-v3.](figures/robust-confusion-matrix.png){fig-pos="H"}
+
+![Calibración del único audit robust-v3.](figures/robust-calibration.png){fig-pos="H"}
+
+![Resultados históricos v1/v2 y audit v3; protocolos distintos.](figures/v1-v2-v3-comparison.png){fig-pos="H"}
+
+Robust-v3 supera sus objetivos diagnósticos internos, pero v1/v2 y v3 usan evaluaciones diferentes: la barra v3 no es una comparación independiente sobre el test histórico. Tampoco demuestra generalización a otras personas, cámaras o hogares; esa evidencia requiere fotografías externas reales y consentimiento.
+
 # Análisis de errores
 
 En HOG + LinearSVC, las mejores clases por F1 fueron P (0.7820), C (0.7041), Q (0.7009), F (0.6929) y H (0.6707); B y W tuvieron F1 cero. Los pares más frecuentes fueron B→U (56), W→K (51), R→U (32), N→DELETE (29), SPACE→NOTHING (29) y M→DELETE (27). Esto concuerda parcialmente con similitudes de orientación/dedos, pero también muestra errores entre clases no vecinas, señal de cambio visual por secuencia. La matriz no presenta exactitud anormalmente alta; el contraste train/test y los 157 hashes perceptuales similares se conservaron como advertencia, sin evidencia de duplicados exactos cruzados.
@@ -151,7 +200,7 @@ Un sistema responsable requiere dataset diverso/documentado; etiquetas válidas 
 
 # Limitaciones
 
-Existen resultados standard v1 e improved v2 reproducibles, pero no fotos reales ni evidencia de contribuciones de otros integrantes. Smoke solo comprueba integración y no se mezcló con estas métricas. Aunque v2 mejora, su macro F1 test de 0.3798 bajo split bloqueado limita el prototipo; la precisión de un dataset curado no demuestra accesibilidad ni generalización en campo.
+Existen resultados standard v1, improved v2 y robust-v3 reproducibles, pero no fotos reales ni evidencia de contribuciones de otros integrantes. Smoke solo comprueba integración y no se mezcló con estas métricas. Robust-v3 reduce su brecha validation–audit a 0.0588, pero ambas particiones provienen del mismo dataset y secuencias de adquisición documentadas. La precisión de un dataset curado no demuestra accesibilidad ni generalización en campo.
 
 # Recomendaciones para SignBridge
 
@@ -159,7 +208,7 @@ Recolectar video diverso con consentimiento, documentar procedencia y condicione
 
 # Conclusiones
 
-Standard v1 seleccionó HOG + LinearSVC con macro F1 test 0.3237. Improved v2 elevó el resultado a 0.3798 mediante MobileNetV3-Small, fine-tuning parcial y augmentation elegidos exclusivamente por validation. La mejora es significativa respecto al baseline interno, pero insuficiente para despliegue y sensible al cambio entre secuencias. Un split exigente produce métricas más honestas que frames vecinos mezclados. La evaluación externa con fotografías reales continúa pendiente.
+Standard v1 seleccionó HOG + LinearSVC con macro F1 test 0.3237 e improved v2 obtuvo 0.3798 en su test histórico. Robust-v3 creó un protocolo nuevo agrupado, seleccionó MobileNetV3-Small solo por validation y obtuvo macro F1 audit 0.9304 con brecha 0.0588 en un único acceso. La diferencia no debe reinterpretarse como comparación independiente sobre el mismo holdout. El avance académico es importante, pero no equivale a preparación para producción: persisten clases débiles, procedencia única, señas dinámicas y ausencia de evaluación externa con fotografías reales.
 
 # Referencias
 

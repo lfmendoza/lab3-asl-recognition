@@ -1,0 +1,37 @@
+{
+  "phase": "robust-v3 diagnosis",
+  "completed_before_training": true,
+  "seed": 19644,
+  "v2": {
+    "best_validation_epoch": 7,
+    "validation_macro_f1": 0.6174526050775613,
+    "historical_test_macro_f1": 0.3797910924082205,
+    "validation_test_gap": 0.23766151266934077,
+    "history_available": false
+  },
+  "sequence_evidence": {
+    "filename_pattern": "<CLASS><1..3000>.jpg; numeric order is consistent with capture order",
+    "standard_median_index_step": 6.0,
+    "adjacent_sample_phash_hamming_median": 3.0,
+    "adjacent_sample_phash_hamming_p90": 8.0,
+    "interpretation": "Low perceptual distance and smooth visual/background changes support temporally correlated capture sequences; filename order alone is not participant metadata."
+  },
+  "implementation_audit": {
+    "label_mapping": "correct fixed A-Z, DELETE, NOTHING, SPACE",
+    "eval_augmentation": false,
+    "normalization": "single ImageNet normalization after ToTensor",
+    "checkpoint_selection": "v2 uses maximum validation macro F1 and restores it",
+    "progressive_stage_epoch_zero": "Defect found during the first finalist continuation: the incoming best checkpoint was not compared as epoch 0. The continuation was stopped before writing a finalist checkpoint, the selector was corrected and a regression test was added before resume.",
+    "eval_mode_and_inference_mode": true,
+    "cache_leakage_found": false
+  },
+  "root_cause": "Both representation overfitting and acquisition-block distribution shift. Correlated frames reduce effective diversity; background, brightness, scale and framing can act as shortcuts.",
+  "calibration_and_embeddings": "Per-sample v2 logits/embeddings were not preserved. Test v2 is historically observed and was not re-opened to reconstruct them; robust-v3 will publish calibration and confidence on its single audit access.",
+  "methodological_corruption": false,
+  "official_weight_cache": {
+    "torchvision": "0.28.0+cpu",
+    "MobileNet_V3_Small_Weights.IMAGENET1K_V1_sha256": "047dcff4addef86ea5bc2eff13c9614dc11f47ab1160d0a71a25e7db994f4e1f",
+    "ResNet18_Weights.IMAGENET1K_V1_sha256": "f37072fd47e89c5e827621c5baffa7500819f7896bbacec160b1a16c560e07ec"
+  },
+  "decision": "Proceed with a new grouped manifest, more train data, 224px pretrained models, stronger train-only augmentation and a sealed audit split."
+}

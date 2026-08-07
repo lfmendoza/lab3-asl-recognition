@@ -1,0 +1,41 @@
+{
+  "profile": "robust-v3",
+  "manifest_version": "robust-v3.1",
+  "manifest_sha256": "77c74553e146a34874804b37fb9981b224fa859390a4f1813e50cf8ead9d8bd6",
+  "seed": 19644,
+  "group_definition": "class-specific contiguous windows of 100 numeric frames",
+  "buffer_policy": "At least one complete 100-frame window separates different assigned regions; immediate neighbors cannot cross splits.",
+  "historical_exclusion_policy": "Audit excludes every exact SHA-256 used by standard v1/v2 or provisional rehearsal.",
+  "split_counts": {
+    "train": 43500,
+    "validation": 11600,
+    "audit": 9657
+  },
+  "groups_per_split": {
+    "audit": 116,
+    "train": 435,
+    "validation": 116
+  },
+  "per_class_range": {
+    "audit": [
+      333,
+      333
+    ],
+    "train": [
+      1500,
+      1500
+    ],
+    "validation": [
+      400,
+      400
+    ]
+  },
+  "duplicate_paths": 0,
+  "duplicate_sha256": 0,
+  "groups_crossing_splits": 0,
+  "perceptual_hashes_crossing_splits": 998,
+  "perceptual_note": "Average-hash collisions are similarity flags, not proof of identity; exact byte duplicates are prohibited.",
+  "audit_access_count": 0,
+  "audit_content_loaded": false,
+  "elapsed_seconds": 25.06080249500519
+}

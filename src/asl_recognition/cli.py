@@ -18,6 +18,16 @@ from .data import (
 from .external import external_manifest, validate_external_requirements
 from .improved import run_improved, verify_improved
 from .provisional import evaluate_provisional, verify_provisional
+from .robust import (
+    benchmark_robust,
+    diagnose_robust,
+    evaluate_robust_audit,
+    freeze_robust,
+    prepare_robust,
+    resume_robust,
+    train_robust,
+    verify_robust,
+)
 from .standard import run_standard
 from .train import train_smoke
 
@@ -83,6 +93,13 @@ def main() -> None:
     sub.add_parser("verify-improved")
     provisional = sub.add_parser("evaluate-provisional"); provisional.add_argument("--dataset-root", type=Path, default=ROOT / "data/raw"); provisional.add_argument("--manifest", type=Path, default=ROOT / "artifacts/manifests/standard.csv"); provisional.add_argument("--checkpoint", type=Path, default=ROOT / "artifacts/runs/improved/C_partial_augmentation.pt"); provisional.add_argument("--config", type=Path, default=ROOT / "configs/improved.yaml"); provisional.add_argument("--overwrite", action="store_true")
     sub.add_parser("verify-provisional")
+    robust_diagnosis = sub.add_parser("diagnose-robust"); robust_diagnosis.add_argument("--overwrite", action="store_true")
+    robust_prepare = sub.add_parser("prepare-robust"); robust_prepare.add_argument("--config", type=Path, default=ROOT / "configs/robust-v3.yaml"); robust_prepare.add_argument("--overwrite", action="store_true")
+    robust_benchmark = sub.add_parser("benchmark-robust"); robust_benchmark.add_argument("--config", type=Path, default=ROOT / "configs/robust-v3.yaml"); robust_benchmark.add_argument("--manifest", type=Path, default=ROOT / "artifacts/manifests/robust-v3.csv")
+    robust_train = sub.add_parser("train-robust"); robust_train.add_argument("--config", type=Path, default=ROOT / "configs/robust-v3.yaml"); robust_train.add_argument("--manifest", type=Path, default=ROOT / "artifacts/manifests/robust-v3.csv"); robust_train.add_argument("--overwrite", action="store_true"); robust_train.add_argument("--resume", action="store_true")
+    robust_freeze = sub.add_parser("freeze-robust"); robust_freeze.add_argument("--config", type=Path, default=ROOT / "configs/robust-v3.yaml"); robust_freeze.add_argument("--manifest", type=Path, default=ROOT / "artifacts/manifests/robust-v3.csv"); robust_freeze.add_argument("--overwrite", action="store_true")
+    robust_audit = sub.add_parser("evaluate-robust-audit"); robust_audit.add_argument("--config", type=Path, default=ROOT / "configs/robust-v3.yaml"); robust_audit.add_argument("--manifest", type=Path, default=ROOT / "artifacts/manifests/robust-v3.csv")
+    sub.add_parser("verify-robust")
     sub.add_parser("external-check"); sub.add_parser("verify-published")
     args = parser.parse_args()
     if args.command == "download": download(args.destination)
@@ -94,6 +111,13 @@ def main() -> None:
     elif args.command == "verify-improved": verify_improved()
     elif args.command == "evaluate-provisional": evaluate_provisional(args.dataset_root, args.manifest, args.checkpoint, args.config, args.overwrite)
     elif args.command == "verify-provisional": verify_provisional()
+    elif args.command == "diagnose-robust": diagnose_robust(args.overwrite)
+    elif args.command == "prepare-robust": prepare_robust(args.config, args.overwrite)
+    elif args.command == "benchmark-robust": benchmark_robust(args.config, args.manifest)
+    elif args.command == "train-robust": resume_robust(args.config, args.manifest) if args.resume else train_robust(args.config, args.manifest, args.overwrite)
+    elif args.command == "freeze-robust": freeze_robust(args.config, args.manifest, args.overwrite)
+    elif args.command == "evaluate-robust-audit": evaluate_robust_audit(args.config, args.manifest)
+    elif args.command == "verify-robust": verify_robust()
     elif args.command == "external-check": external_check()
     elif args.command == "verify-published": verify_published()
 

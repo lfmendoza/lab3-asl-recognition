@@ -1,0 +1,126 @@
+{
+  "profile": "robust-v3",
+  "audit_access_count": 1,
+  "audit_access_policy": "exactly once after immutable freeze",
+  "manifest_sha256": "77c74553e146a34874804b37fb9981b224fa859390a4f1813e50cf8ead9d8bd6",
+  "configuration_hash": "eebc8e54efb7ac04e02fc8f9510fcccb2275e1fb23afc90d5d27adb2450e49b0",
+  "checkpoint_sha256": "dcaf490d918c5c904a8e51b910639fc16eae568c0474d588c6b4da1ed8734b0b",
+  "architecture": "mobilenet_v3_small",
+  "weights": "MobileNet_V3_Small_Weights.IMAGENET1K_V1",
+  "validation_macro_f1": 0.9891431048419654,
+  "audit_metrics": {
+    "accuracy": 0.9338303821062441,
+    "balanced_accuracy": 0.9338303821062441,
+    "macro_precision": 0.9480146756650522,
+    "macro_recall": 0.9338303821062441,
+    "macro_f1": 0.930384205843398,
+    "top3_accuracy": 0.9972041006523765,
+    "weighted_f1": 0.9303842058433981,
+    "log_loss": 0.29325851798057556,
+    "expected_calibration_error": 0.045074546579076696
+  },
+  "validation_audit_macro_f1_gap": 0.058758898998567455,
+  "bootstrap_intervals": {
+    "accuracy_95": [
+      0.9297918608263436,
+      0.9379724552138345
+    ],
+    "macro_f1_95": [
+      0.9258115141049608,
+      0.9349077603575399
+    ]
+  },
+  "most_confused_pairs": [
+    {
+      "actual": "X",
+      "predicted": "S",
+      "count": 197
+    },
+    {
+      "actual": "R",
+      "predicted": "U",
+      "count": 138
+    },
+    {
+      "actual": "P",
+      "predicted": "Q",
+      "count": 77
+    },
+    {
+      "actual": "M",
+      "predicted": "N",
+      "count": 48
+    },
+    {
+      "actual": "H",
+      "predicted": "G",
+      "count": 39
+    },
+    {
+      "actual": "X",
+      "predicted": "V",
+      "count": 14
+    },
+    {
+      "actual": "D",
+      "predicted": "F",
+      "count": 13
+    },
+    {
+      "actual": "I",
+      "predicted": "R",
+      "count": 10
+    },
+    {
+      "actual": "J",
+      "predicted": "I",
+      "count": 9
+    },
+    {
+      "actual": "NOTHING",
+      "predicted": "H",
+      "count": 9
+    },
+    {
+      "actual": "F",
+      "predicted": "E",
+      "count": 7
+    },
+    {
+      "actual": "Z",
+      "predicted": "S",
+      "count": 6
+    },
+    {
+      "actual": "F",
+      "predicted": "I",
+      "count": 5
+    },
+    {
+      "actual": "P",
+      "predicted": "Z",
+      "count": 5
+    },
+    {
+      "actual": "U",
+      "predicted": "B",
+      "count": 5
+    }
+  ],
+  "inference_seconds": 42.287892487001955,
+  "inference_ms_per_image": 4.378988556177069,
+  "checkpoint_size_bytes": 6323297,
+  "total_parameters": 1547581,
+  "trainable_parameters": 1386861,
+  "training_duration_seconds": 13414.003098245288,
+  "targets_are_diagnostic_not_guarantees": true,
+  "diagnostic_targets": {
+    "validation_macro_f1_gt": 0.7,
+    "audit_macro_f1_gt": 0.55,
+    "gap_lt": 0.15,
+    "top3_audit_gt": 0.75,
+    "no_collapsed_class": true
+  },
+  "external_photographs": "pending",
+  "historical_tests_not_used_for_selection": true
+}

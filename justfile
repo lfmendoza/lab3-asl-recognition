@@ -32,6 +32,25 @@ verify-provisional:
 evaluate-external:
     uv run asl external-check
 
+diagnose-robust:
+    uv run asl diagnose-robust
+
+prepare-robust:
+    uv run asl prepare-robust
+
+train-robust:
+    uv run asl benchmark-robust
+    uv run asl train-robust
+
+freeze-robust:
+    uv run asl freeze-robust
+
+evaluate-robust-audit:
+    uv run asl evaluate-robust-audit
+
+verify-robust:
+    uv run asl verify-robust
+
 evaluate:
     uv run asl verify-published
 
@@ -40,10 +59,11 @@ notebook:
     uv run jupyter lab notebooks/exploration.ipynb
 
 report:
-    XDG_CACHE_HOME=/tmp/lab3-quarto-cache TEXMFVAR=/tmp/lab3-tex-cache TEXMFCACHE=/tmp/lab3-tex-cache quarto render reports/lab3-report.qmd --to html --output-dir ../deliverables
-    XDG_CACHE_HOME=/tmp/lab3-quarto-cache TEXMFVAR=/tmp/lab3-tex-cache TEXMFCACHE=/tmp/lab3-tex-cache quarto render reports/lab3-report.qmd --to pdf --output-dir ../deliverables
-    cp deliverables/lab3-report.html deliverables/Laboratorio_3_ASL_Recognition.html
-    cp deliverables/lab3-report.pdf deliverables/Laboratorio_3_ASL_Recognition.pdf
+    mkdir -p /tmp/lab3-report-render
+    XDG_CACHE_HOME=/tmp/lab3-quarto-cache TEXMFVAR=/tmp/lab3-tex-cache TEXMFCACHE=/tmp/lab3-tex-cache quarto render reports/lab3-report.qmd --to html --output-dir /tmp/lab3-report-render
+    XDG_CACHE_HOME=/tmp/lab3-quarto-cache TEXMFVAR=/tmp/lab3-tex-cache TEXMFCACHE=/tmp/lab3-tex-cache quarto render reports/lab3-report.qmd --to pdf --output-dir /tmp/lab3-report-render
+    cp /tmp/lab3-report-render/lab3-report.html deliverables/Laboratorio_3_ASL_Recognition.html
+    cp /tmp/lab3-report-render/lab3-report.pdf deliverables/Laboratorio_3_ASL_Recognition.pdf
 
 refresh-results: train-smoke
     uv run asl prepare --config configs/standard.yaml
