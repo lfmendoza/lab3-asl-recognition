@@ -11,7 +11,7 @@ execute: {echo: false, warning: false}
 
 # Resumen
 
-Este documento describe un prototipo reproducible para clasificar letras aisladas de ASL en imágenes estáticas. La implementación contempla 29 clases (A–Z, DELETE, NOTHING y SPACE), prevención explícita de leakage y cuatro familias de modelos. **Los resultados standard, la comparación final y las fotografías propias están pendientes**; las métricas smoke disponibles proceden de datos sintéticos y no constituyen evidencia de desempeño sobre ASL. Por ello, este informe no afirma que el laboratorio esté terminado.
+Este documento evalúa un prototipo reproducible para clasificar letras aisladas de ASL en imágenes estáticas. Standard v1 comparó CNN, MLP y HOG + LinearSVC sobre 14,500 imágenes; HOG obtuvo macro F1 test 0.3237. Improved v2 reutilizó el manifest inmutable y aplicó MobileNetV3-Small preentrenada: la configuración elegida solo por validation obtuvo macro F1 test 0.3798, mejora absoluta de 0.0561. La separación por bloques revela una generalización mucho menor que train, resultado más prudente que un split aleatorio de frames vecinos. Las fotografías propias continúan pendientes; smoke sintético, standard v1 e improved v2 permanecen claramente separados.
 
 # Contexto y objetivo
 
@@ -23,47 +23,121 @@ La única fuente autorizada es *ASL Alphabet* de Kaggle (`grassknoted/asl-alphab
 
 # Preguntas de EDA
 
-La corrida standard debe responder con evidencia real: cantidad y balance; formatos, resoluciones y canales; inválidos; brillo, contraste y color; variabilidad intraclase; semejanza M/N/S y U/V/R; duplicados; y posibles efectos visuales de fondo, iluminación, mano y cámara. Sin etiquetas demográficas confiables no se harán inferencias sobre tono de piel. Se mostrarán al menos cinco letras y varias muestras de una. Las figuras se incorporarán únicamente cuando existan resultados reales.
+Se validaron las 87,000 imágenes fuente: todas fueron JPG RGB de 200×200, sin archivos corruptos. La submuestra conservó 500 imágenes por cada una de las 29 clases. En una muestra de train, el brillo medio fue 0.4675, el contraste 0.2109 y los promedios RGB fueron 0.4710/0.4609/0.4708. Las variaciones visibles incluyen desplazamientos pequeños, iluminación, fondo y encuadre. No existen etiquetas demográficas confiables, por lo que no se infiere tono de piel ni se reportan métricas por ese atributo.
+
+![Distribución balanceada por clase y split.](figures/class-distribution.png){fig-pos="H"}
+
+![Dos ejemplos reales de cinco letras.](figures/examples-five-letters.png){fig-pos="H"}
+
+![Variabilidad intraclase observada para A.](figures/intraclass-A.png){fig-pos="H"}
+
+![Comparación visual exploratoria de M/N/S y U/V/R.](figures/visually-similar-classes.png){fig-pos="H"}
+
+M/N/S comparten configuraciones de dedos cerrados que reducen diferencias a detalles locales; U/V/R dependen de separación y cruce de dedos. Esto anticipa sensibilidad a resolución, ángulo y oclusión. El brillo también cambia entre clases/bloques, posible atajo de adquisición que no debe interpretarse como rasgo lingüístico.
+
+![Distribución de brillo por clase en una muestra de train.](figures/brightness-by-class.png){fig-pos="H"}
 
 # Split y prevención de leakage
 
-Los nombres incorporan letra e índice numérico (por ejemplo, `A1.jpg` a `A3000.jpg`), compatible con una secuencia de adquisición. Un split aleatorio por archivo puede colocar frames casi idénticos en particiones distintas. La política implementada ordena numéricamente cada clase, toma una submuestra determinista y asigna bloques contiguos 70/15/15 a train/validation/test. Se validan rutas disjuntas y hashes perceptuales sin cruces. Test no interviene en tuneo, early stopping ni selección.
+Los nombres incorporan letra e índice numérico (por ejemplo, `A1.jpg` a `A3000.jpg`), compatible con una secuencia de adquisición. Un split aleatorio por archivo puede colocar frames casi idénticos en particiones distintas. La política ordenó numéricamente cada clase, tomó 500 posiciones equiespaciadas y asignó bloques contiguos 70/15/15: 10,150 train, 2,175 validation y 2,175 test. No hubo rutas ni hashes SHA-256 idénticos cruzados. Se observaron 157 colisiones de hash perceptual promedio entre splits; estas señalan similitud para revisión, no prueban identidad. El hash del manifest fue `4512652b6ca528e76a767026ea434803e84106ef1f1335f2f8ebfa29bf12eb15`. Test no intervino en tuneo, early stopping ni selección.
 
 # Preprocesamiento
 
-Orden: corrección EXIF, conversión RGB, redimensionamiento a 64×64, tensor y normalización por canal calculada exclusivamente sobre train. Las imágenes originales son cuadradas; el resize no cambia su relación de aspecto. Validation/test usan exactamente las estadísticas de train.
+Orden: corrección EXIF, conversión RGB, redimensionamiento a 64×64, tensor y normalización por canal calculada exclusivamente sobre train. Las medias fueron (0.5388, 0.5221, 0.5396) y las desviaciones (0.1735, 0.2068, 0.2239). Las imágenes originales son cuadradas; el resize no cambia su relación de aspecto. Validation/test usaron exactamente las estadísticas de train.
 
 # CNN 1
 
-CNN compacta de dos bloques convolución–ReLU–pooling y clasificador con dropout. Reduce costo de CPU, aunque su capa densa crece con el mapa espacial.
+CNN compacta de dos bloques convolución–ReLU–pooling y clasificador con dropout. El ganador usó canales 24/48, LR 0.0003, weight decay 0.0001, dropout 0.25 y batch 32. Paró en época 4, con 367,469 parámetros. Obtuvo macro F1 0.1247 en validation y 0.0703 en test, evidenciando sobreajuste frente a 0.7017 en train.
 
 # CNN 2
 
-CNN profunda de tres bloques con batch normalization, ReLU y pooling, seguida de global average pooling y dropout. Controla parámetros y separa extracción espacial de clasificación.
+CNN profunda de tres bloques con batch normalization, ReLU y pooling, seguida de global average pooling y dropout. El ganador usó canales 32/64/96, LR 0.0003, weight decay 0.0001, dropout 0.30 y batch 32. Paró en época 9, con 77,981 parámetros. Alcanzó macro F1 0.2075 en validation y 0.1118 en test, mejor que la CNN compacta pero todavía con un amplio gap respecto a train (0.7920).
 
 # Tuneo
 
-La búsqueda acotada considera learning rate, canales, dropout, weight decay y batch size, con máximo cuatro configuraciones por CNN, pocas épocas y early stopping. Se registran semilla, duración, best validation loss, métricas de validation y checkpoint. El ganador se reentrena y test se consulta una sola vez.
+La búsqueda evaluó 4 configuraciones por CNN, 2 MLP y 4 HOG/SVM: 14 combinaciones con semilla 19644. Variaron learning rate, canales, dropout, weight decay, batch size, hidden size, celdas HOG y C. Las redes usaron cuatro épocas de tuneo y early stopping; cada ganador se reentrenó hasta 15 épocas. Se registraron duración, best validation loss, métricas e historial. Todas las decisiones se congelaron antes de abrir test, que se evaluó una vez por modelo final.
 
 # Fully connected
 
-La MLP aplana 12,288 entradas y usa hidden size/dropout configurables; se probarán al menos dos configuraciones. Tiene muchos parámetros y pierde la estructura espacial local que aprovecha una CNN.
+La MLP aplana 12,288 entradas. Se compararon hidden sizes 128/256; ganó 256, LR 0.0003, weight decay 0.001 y dropout 0.50. Sus 3,153,437 parámetros superan ampliamente ambas CNN y pierde estructura espacial. Paró en época 4 y obtuvo macro F1 0.0789 en validation y 0.1036 en test.
 
 # HOG + SVM
 
-HOG captura contornos y orientaciones relevantes de la mano. LinearSVC es viable en CPU y evita el costo de un kernel SVM sobre miles de vectores densos. Se variarán celdas/bloques HOG y varios valores de C, seleccionando solo en validation.
+HOG captura contornos y orientaciones relevantes de la mano. LinearSVC es viable en CPU y evita el costo de un kernel SVM sobre miles de vectores densos. Se compararon celdas 8×8/16×16 y C 0.1/1.0. La selección por macro F1 de validation eligió 16×16 y C=1.0 (0.3833). En test obtuvo macro F1 0.3237, accuracy/balanced accuracy 0.3752 y top-3 0.5637. El gap frente a train (macro F1 0.9316) confirma cambio sustancial entre bloques. Los scores de decisión se normalizaron solo para ranking top-3; no son probabilidades calibradas.
 
 # Augmentation
 
-El experimento controlado compara la misma CNN y split sin/con rotación, traslación, zoom y perturbaciones leves de brillo/contraste/color. No se aplica flip horizontal: reflejar una mano puede cambiar lateralidad, orientación o significado y no garantiza una muestra válida de la misma clase. Tampoco se usan deformaciones extremas.
+El experimento controlado comparó la DeepCNN y el mismo split sin/con rotación, traslación, zoom y perturbaciones leves de brillo/contraste/color. Augmentation cambió macro F1 test de 0.1118 a 0.1133 (+0.0014), accuracy de 0.1692 a 0.1669 (−0.0023) y top-3 de 0.2915 a 0.3113 (+0.0198). El efecto sobre macro F1 fue marginal: no resuelve el cambio entre bloques. No se aplicó flip horizontal porque puede cambiar lateralidad, orientación o significado; tampoco se usaron deformaciones extremas.
 
 # Comparación y evaluación
 
-Todos los modelos reportarán accuracy, balanced accuracy, macro precision/recall/F1, top-3 cuando aplique, duración, latencia y parámetros. La selección prioriza macro F1 y comportamiento por clase, no solo accuracy. La tabla, matriz de confusión, curvas y errores representativos quedan pendientes de la corrida standard real.
+La siguiente tabla contiene la evaluación test final. Accuracy y balanced accuracy coinciden porque test contiene 75 imágenes por clase.
+
+| Modelo | Accuracy | Balanced acc. | Macro precision | Macro recall | Macro F1 | Top-3 | Tiempo train (s) | ms/imagen | Parámetros |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| HOG + LinearSVC | 0.3752 | 0.3752 | 0.4004 | 0.3752 | **0.3237** | 0.5637 | 127.90 | 0.0010 | — |
+| DeepCNN + augmentation | 0.1669 | 0.1669 | 0.1649 | 0.1669 | 0.1133 | 0.3113 | 210.61 | 0.9567 | 77,981 |
+| DeepCNN | 0.1692 | 0.1692 | 0.1155 | 0.1692 | 0.1118 | 0.2915 | 226.97 | 0.9720 | 77,981 |
+| MLP | 0.1480 | 0.1480 | 0.1221 | 0.1480 | 0.1036 | 0.2823 | 33.58 | 0.5741 | 3,153,437 |
+| CompactCNN | 0.1384 | 0.1384 | 0.0942 | 0.1384 | 0.0703 | 0.2221 | 56.63 | 1.1575 | 367,469 |
+
+![Comparación de macro F1 test.](figures/model-comparison.png){fig-pos="H"}
+
+![Curvas de validation loss.](figures/training-loss-curves.png){fig-pos="H"}
+
+![Curvas de validation accuracy.](figures/training-accuracy-curves.png){fig-pos="H"}
+
+# Mejora controlada mediante transferencia de aprendizaje
+
+El diagnóstico v1 no encontró corrupción de labels, transforms, normalización, logits ni estado de evaluación. Sí encontró overfitting fuerte, pérdida probable de detalle a 64×64 y un criterio de checkpoint CNN desalineado: se restauraba menor validation loss aunque la selección usaba macro F1. Esto no cambia el ganador HOG v1, pero v2 corrige el criterio y conserva el diagnóstico completo en un artefacto separado.
+
+V2 usó `MobileNet_V3_Small_Weights.IMAGENET1K_V1` de torchvision 0.28.0, normalización ImageNet y resolución 128×128. Solo se sustituyó la última capa por 29 salidas. Primero se entrenó la cabeza con backbone congelado; luego se comparó fine-tuning de los últimos dos bloques sin/con augmentation. AdamW y ReduceLROnPlateau ajustaron el aprendizaje. Validation/test usaron resize, center crop y normalización deterministas, sin augmentation.
+
+| Configuración v2 | Backbone | Augmentation | Macro F1 validation | Balanced acc. validation | Tiempo etapa (s) |
+|---|---|---:|---:|---:|---:|
+| A: frozen head | Congelado | No | 0.5340 | 0.5375 | 150.36 |
+| B: partial fine-tune | Últimos 2 bloques | No | 0.5773 | 0.5830 | 122.05 |
+| C: partial + augmentation | Últimos 2 bloques | Sí | **0.6175** | **0.6179** | 122.69 |
+
+La configuración C quedó congelada antes de test. Su SHA-256, separado en grupos para facilitar la maquetación, es `d4da2f867938c9e7f c53d4ecc51f7fbdde 682168f828309d1c5 f7c840b3f05ed`. Se evaluaron tres configuraciones, por debajo del máximo de seis. Test v2 se consultó exactamente una vez.
+
+| Métrica test v2 | Valor |
+|---|---:|
+| Accuracy | 0.4189 |
+| Balanced accuracy | 0.4189 |
+| Macro precision | 0.5146 |
+| Macro recall | 0.4189 |
+| Macro F1 | **0.3798** |
+| Top-3 accuracy | 0.6202 |
+| Inferencia media | 1.2711 ms/imagen |
+| Parámetros totales / entrenables | 1,547,581 / 971,117 |
+| Tamaño de checkpoint | 6.32 MB |
+
+![Evolución de macro F1 validation en las tres etapas v2.](figures/improved-training-curves.png){fig-pos="H"}
+
+![Matriz de confusión de la única evaluación test v2.](figures/confusion-matrix-improved.png){fig-pos="H"}
+
+![Comparación test entre el ganador v1 y la configuración v2 congelada.](figures/v1-v2-comparison.png){fig-pos="H"}
+
+V2 supera HOG v1 en macro F1 test por 0.0561 y en accuracy por 0.0437. El avance es real pero menor que la ventaja observada en validation: persiste el cambio entre bloques. F (F1 0.8421), DELETE (0.7852) y H (0.7738) fueron fuertes; R, U y X quedaron cerca de 0.05. Por tanto, MobileNet v2 pasa a ser el mejor clasificador interno medido, pero sigue lejos de calidad de despliegue.
 
 # Análisis de errores
 
-Se examinarán pares más confundidos, especialmente M/N/S y U/V/R, junto con iluminación, fondo y encuadre. J y Z normalmente incluyen movimiento en ASL; tratarlas como poses estáticas omite su trayectoria temporal y limita la validez del modelo.
+En HOG + LinearSVC, las mejores clases por F1 fueron P (0.7820), C (0.7041), Q (0.7009), F (0.6929) y H (0.6707); B y W tuvieron F1 cero. Los pares más frecuentes fueron B→U (56), W→K (51), R→U (32), N→DELETE (29), SPACE→NOTHING (29) y M→DELETE (27). Esto concuerda parcialmente con similitudes de orientación/dedos, pero también muestra errores entre clases no vecinas, señal de cambio visual por secuencia. La matriz no presenta exactitud anormalmente alta; el contraste train/test y los 157 hashes perceptuales similares se conservaron como advertencia, sin evidencia de duplicados exactos cruzados.
+
+![Matriz de confusión test del modelo seleccionado por validation.](figures/confusion-matrix-best.png){fig-pos="H"}
+
+J y Z normalmente incluyen movimiento en ASL; tratarlas como poses estáticas omite su trayectoria temporal. Sus F1 estáticos (0.6370 y 0.5455) miden reconocimiento de frames del dataset, no la trayectoria correcta de la seña.
+
+# Ensayo provisional de inferencia
+
+> **Estas imágenes pertenecen al conjunto proporcionado por Kaggle y se usan únicamente para verificar el pipeline. No sustituyen la evaluación requerida con fotografías propias.**
+
+Este ensayo provisional es temporal y comprueba de extremo a extremo la selección, preprocesamiento congelado, inferencia y publicación de artefactos con A, C, L, V y Y. La selección oficial preferida no fue admisible: C, L, V y Y del test oficial eran duplicados byte a byte de imágenes incluidas en train standard. La protección detuvo la primera ejecución antes de cargar el modelo. La regla alternativa, fijada sin observar predicciones, eligió la primera imagen numérica de cada letra fuera del manifest por ruta y SHA-256: A2, C2, L2, V2 y Y2. No hubo entrenamiento, tuneo ni selección de modelos.
+
+El modelo acertó 4 de 5 muestras (accuracy descriptiva 0.80) y ubicó las cinco etiquetas verdaderas dentro del top-3 (top-3 accuracy 1.00). A, C, L y V fueron top-1; Y fue clasificada como J, con Y en segundo lugar. Con una observación por clase, frames cercanos a secuencias de adquisición y procedencia del mismo dataset, estas cifras no estiman generalización externa, no justifican conclusiones de *domain shift*, no usan macro F1 como conclusión y no se presentan como mejora del modelo.
+
+![Ensayo provisional — no sustituye fotografías propias.](figures/provisional-inference.png){fig-pos="H"}
 
 # Fotografías propias
 
@@ -77,7 +151,7 @@ Un sistema responsable requiere dataset diverso/documentado; etiquetas válidas 
 
 # Limitaciones
 
-No existen aún resultados standard, fotos reales ni evidencia de contribuciones de otros integrantes. El perfil smoke solo comprueba integración. La precisión de un dataset curado no demuestra accesibilidad ni generalización en campo.
+Existen resultados standard v1 e improved v2 reproducibles, pero no fotos reales ni evidencia de contribuciones de otros integrantes. Smoke solo comprueba integración y no se mezcló con estas métricas. Aunque v2 mejora, su macro F1 test de 0.3798 bajo split bloqueado limita el prototipo; la precisión de un dataset curado no demuestra accesibilidad ni generalización en campo.
 
 # Recomendaciones para SignBridge
 
@@ -85,11 +159,10 @@ Recolectar video diverso con consentimiento, documentar procedencia y condicione
 
 # Conclusiones
 
-La infraestructura evita varias fuentes comunes de leakage y permite comparar modelos bajo un protocolo único. La conclusión empírica sobre el mejor modelo se pospone correctamente hasta completar la corrida standard y evaluación externa reales.
+Standard v1 seleccionó HOG + LinearSVC con macro F1 test 0.3237. Improved v2 elevó el resultado a 0.3798 mediante MobileNetV3-Small, fine-tuning parcial y augmentation elegidos exclusivamente por validation. La mejora es significativa respecto al baseline interno, pero insuficiente para despliegue y sensible al cambio entre secuencias. Un split exigente produce métricas más honestas que frames vecinos mezclados. La evaluación externa con fotografías reales continúa pendiente.
 
 # Referencias
 
 - Kaggle. *ASL Alphabet*, `grassknoted/asl-alphabet`.
 - Dalal, N. y Triggs, B. (2005). *Histograms of Oriented Gradients for Human Detection*.
 - PyTorch documentation. Reproducibility and deterministic algorithms.
-

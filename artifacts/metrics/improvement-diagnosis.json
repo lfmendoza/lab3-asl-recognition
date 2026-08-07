@@ -1,0 +1,72 @@
+{
+  "phase": "improved-diagnosis",
+  "data_source": "standard_v1_published_artifacts",
+  "manifest_sha256": "4512652b6ca528e76a767026ea434803e84106ef1f1335f2f8ebfa29bf12eb15",
+  "seed": 19644,
+  "findings": {
+    "compact_cnn": {
+      "underfitting": false,
+      "overfitting": true,
+      "evidence": "macro F1 train=0.7017, validation=0.1247, test=0.0703; train accuracy reached 0.8979"
+    },
+    "deep_cnn": {
+      "underfitting": false,
+      "overfitting": true,
+      "evidence": "macro F1 train=0.7920, validation=0.2075, test=0.1118"
+    },
+    "mlp": {
+      "underfitting": false,
+      "overfitting": true,
+      "evidence": "macro F1 train=0.4638, validation=0.0789, test=0.1036"
+    },
+    "epochs": {
+      "issue": true,
+      "evidence": "early stopping monitored validation loss, while model selection was specified as macro F1; DeepCNN validation accuracy increased through epoch 9 although best loss occurred at epoch 6"
+    },
+    "learning_rate": {
+      "issue": "possible",
+      "evidence": "3e-4 won all neural families; several 1e-3 trials diverged faster on validation"
+    },
+    "resolution": {
+      "issue": "probable",
+      "evidence": "64x64 retains only coarse hand shape and can erase finger separation/crossing details; v2 tests 128x128"
+    },
+    "normalization": {
+      "correct": true,
+      "evidence": "mean/std were computed only from 10,150 train rows and reused unchanged for validation/test"
+    },
+    "label_mapping": {
+      "correct": true,
+      "evidence": "single immutable CLASSES tuple maps A-Z, DELETE, NOTHING, SPACE to 0-28; each test class has support 75"
+    },
+    "split_transforms": {
+      "correct": true,
+      "evidence": "augmentation is constructed only for the train loader; validation/test use deterministic Resize-ToTensor-Normalize"
+    },
+    "logits_loss_metrics": {
+      "correct": true,
+      "evidence": "CrossEntropyLoss receives raw logits; probabilities are softmaxed only for metrics; balanced accuracy equals accuracy on balanced test"
+    },
+    "checkpoint_restoration": {
+      "defect_found": true,
+      "severity": "methodological weakness affecting CNN v1 only",
+      "evidence": "standard._train_neural stored minimum validation loss, not maximum validation macro F1",
+      "v2_action": "checkpoint and early stopping monitor validation macro F1 with balanced accuracy tie-break"
+    },
+    "batch_normalization_eval": {
+      "correct": true,
+      "evidence": "prediction calls model.eval() before inference"
+    },
+    "block_distribution_shift": {
+      "present": true,
+      "evidence": "HOG macro F1 drops 0.9316 train -> 0.3833 validation -> 0.3237 test; neural gaps are similarly large"
+    },
+    "test_selection": {
+      "v1_outcome_valid": true,
+      "evidence": "HOG+LinearSVC was highest on validation macro F1 and remains the published v1 selection; v2 test remains isolated"
+    }
+  },
+  "methodological_corruption": false,
+  "decision": "Proceed after adding regression tests; retain v1 unchanged and publish v2 separately."
+}
+

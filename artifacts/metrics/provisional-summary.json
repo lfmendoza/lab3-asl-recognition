@@ -1,0 +1,31 @@
+{
+  "phase": "provisional inference rehearsal",
+  "phase_es": "ensayo provisional de inferencia",
+  "provisional": true,
+  "warning_es": "Estas im\u00e1genes pertenecen al conjunto proporcionado por Kaggle y se usan \u00fanicamente para verificar el pipeline. No sustituyen la evaluaci\u00f3n requerida con fotograf\u00edas propias.",
+  "purpose": "End-to-end pipeline rehearsal; not an external generalization estimate.",
+  "source": "Kaggle grassknoted/asl-alphabet training pool, excluded from standard manifest",
+  "selection_rule": "first numeric source image per A,C,L,V,Y outside standard by path and SHA-256; fixed order, seed 19644",
+  "official_set_rejected_overlap_count": 4,
+  "selection_seed": 19644,
+  "labels": [
+    "A",
+    "C",
+    "L",
+    "V",
+    "Y"
+  ],
+  "sample_count": 5,
+  "correct_count": 4,
+  "accuracy": 0.8,
+  "top3_correct_count": 5,
+  "top3_accuracy": 1.0,
+  "model": "MobileNetV3-Small standard-v2 C_partial_augmentation",
+  "configuration_hash": "d4da2f867938c9e7fc53d4ecc51f7fbdde682168f828309d1c5f7c840b3f05ed",
+  "checkpoint": "artifacts/runs/improved/C_partial_augmentation.pt",
+  "preprocessing": "EXIF transpose, RGB, Resize(144), CenterCrop(128), tensor, ImageNet normalization; no augmentation",
+  "standard_overlap_paths": 0,
+  "standard_overlap_sha256": 0,
+  "training_or_selection_performed": false,
+  "limitations": "Five images from the same Kaggle dataset cannot estimate external generalization; macro F1 is not emphasized with one observation per class."
+}

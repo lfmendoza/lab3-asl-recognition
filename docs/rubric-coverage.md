@@ -2,10 +2,9 @@
 
 | Rúbrica | Implementación | Evidencia pendiente |
 |---|---|---|
-| EDA (25) | Manifest, validación, notebook y secciones del reporte | Figuras y hallazgos standard reales |
-| Preprocesamiento (10) | EXIF, RGB, 64×64, tensor, estadísticas solo train | Estadísticas reales |
-| CNN (20) | CompactCNN, DeepCNN, perfiles/tuneo diseñado | Corrida standard y curvas |
-| Fully connected (10) | MLP parametrizable | Dos corridas standard |
-| Otro algoritmo (15) | HOG + LinearSVC parametrizable | Tuneo C/HOG en validation |
-| Comparación/accesibilidad (20) | Métricas consistentes y discusión | Test final, fotos/consentimiento |
-
+| EDA (25) | 87,000 archivos validados; distribución, ejemplos, variabilidad, brillo y similitudes visuales publicados | Ninguno computacional |
+| Preprocesamiento (10) | EXIF, RGB, 64×64, tensor y estadísticas reales solo de train | Ninguno computacional |
+| CNN (20) | Cuatro variantes por CNN, reentrenamiento, early stopping y curvas reales | Ninguno computacional |
+| Fully connected (10) | Dos configuraciones MLP y evaluación final | Ninguno computacional |
+| Otro algoritmo (15) | Cuatro HOG + LinearSVC; selección por macro F1 de validation | Ninguno computacional |
+| Comparación/accesibilidad (20) | Métricas test, matriz, errores, augmentation y discusión | Fotografías/consentimiento e integrantes |

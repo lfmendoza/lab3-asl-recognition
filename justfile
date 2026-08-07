@@ -15,7 +15,22 @@ train-smoke:
 
 train-standard:
     uv run asl benchmark --config configs/standard.yaml
-    @echo "Standard training is intentionally manual; review the estimate and invoke the documented experiment runner after confirmation."
+    uv run asl train-standard --config configs/standard.yaml --manifest artifacts/manifests/standard.csv
+
+train-improved:
+    uv run asl train-improved --config configs/improved.yaml --manifest artifacts/manifests/standard.csv
+
+verify-improved:
+    uv run asl verify-improved
+
+evaluate-provisional:
+    MPLCONFIGDIR=/tmp/lab3-mpl-cache uv run asl evaluate-provisional
+
+verify-provisional:
+    uv run asl verify-provisional
+
+evaluate-external:
+    uv run asl external-check
 
 evaluate:
     uv run asl verify-published

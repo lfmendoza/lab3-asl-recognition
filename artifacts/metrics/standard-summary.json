@@ -1,0 +1,105 @@
+{
+  "profile": "standard",
+  "data_source": "asl_kaggle_standard",
+  "seed": 19644,
+  "manifest_sha256": "4512652b6ca528e76a767026ea434803e84106ef1f1335f2f8ebfa29bf12eb15",
+  "split_counts": {
+    "train": 10150,
+    "validation": 2175,
+    "test": 2175
+  },
+  "normalization": {
+    "mean": [
+      0.5387712263919552,
+      0.5221241580414523,
+      0.5395746443512759
+    ],
+    "std": [
+      0.17351309556034347,
+      0.206773918833453,
+      0.2238779456359619
+    ],
+    "source": "train_only"
+  },
+  "search_space": {
+    "neural_trials": 10,
+    "svm_trials": 4,
+    "total_trials": 14
+  },
+  "winning_specs": {
+    "compact_cnn": {
+      "model": "compact_cnn",
+      "channels": [
+        24,
+        48
+      ],
+      "hidden": 0,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "dropout": 0.25,
+      "batch_size": 32
+    },
+    "deep_cnn": {
+      "model": "deep_cnn",
+      "channels": [
+        32,
+        64,
+        96
+      ],
+      "hidden": 0,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.0001,
+      "dropout": 0.3,
+      "batch_size": 32
+    },
+    "mlp": {
+      "model": "mlp",
+      "channels": [],
+      "hidden": 256,
+      "learning_rate": 0.0003,
+      "weight_decay": 0.001,
+      "dropout": 0.5,
+      "batch_size": 64
+    }
+  },
+  "augmentation_base_cnn": "deep_cnn",
+  "svm_winner": {
+    "pixels_per_cell": [
+      16,
+      16
+    ],
+    "C": 1.0,
+    "validation_macro_f1": 0.38327031293766933
+  },
+  "selected_model": "hog_linear_svm",
+  "selection_metric": "validation_macro_f1",
+  "total_duration_seconds": 1291.642136307004,
+  "environment": {
+    "python": "3.13.14",
+    "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "processor": "x86_64",
+    "cpu_count": 20,
+    "torch": "2.13.0+cpu",
+    "commit": "6dbc271720fba7c164f1c5157aab899950f8e0ab"
+  },
+  "eda": {
+    "formats": {
+      ".jpg": 14500
+    },
+    "resolutions": {
+      "200x200": 14500
+    },
+    "channels": {
+      "3": 14500
+    },
+    "brightness_mean": 0.4675443324035612,
+    "contrast_mean": 0.21087838401054515,
+    "rgb_mean_sample": {
+      "red": 0.47095463185132236,
+      "green": 0.46086081143083246,
+      "blue": 0.470817559152499
+    }
+  },
+  "test_access_policy": "One final evaluation per frozen model; never used for selection.",
+  "checkpoint_directory": "artifacts/runs/standard"
+}

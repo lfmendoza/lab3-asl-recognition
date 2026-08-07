@@ -16,6 +16,9 @@ from .data import (
     validate_no_overlap,
 )
 from .external import external_manifest, validate_external_requirements
+from .improved import run_improved, verify_improved
+from .provisional import evaluate_provisional, verify_provisional
+from .standard import run_standard
 from .train import train_smoke
 
 
@@ -45,8 +48,8 @@ def benchmark(config_path: Path) -> None:
     smoke = ROOT / "artifacts/metrics/smoke.json"
     if not smoke.exists(): raise SystemExit("Run train-smoke first to obtain a CPU benchmark")
     record = json.loads(smoke.read_text()); per_image_epoch = record["training_seconds"] / max(record["sample_size"] * record["epochs"], 1)
-    trials = 8 * 4 + 4  # two CNN grids + two MLP + HOG variants
-    seconds = per_image_epoch * images * (trials * 4 + config.epochs * 2)
+    trials = 14  # 4 compact + 4 deep + 2 MLP + 4 HOG/SVM
+    seconds = per_image_epoch * images * (10 * 4 + config.epochs * 4)
     gib = images * config.image_size * config.image_size * 3 * 4 / 1024**3
     print(f"Standard: {images:,} images; up to {trials} configurations; estimate {seconds/3600:.2f} h CPU; ~{gib:.2f} GiB decoded float tensors (streaming lowers resident memory).")
     print("This is an extrapolation from synthetic smoke data, not a guarantee. Do not start if >1 h without explicit confirmation.")
@@ -61,11 +64,12 @@ def external_check() -> None:
 
 
 def verify_published() -> None:
-    required = [ROOT / "artifacts/metrics/smoke.json", ROOT / "artifacts/manifests/standard.json", ROOT / "deliverables/Laboratorio_3_ASL_Recognition.html", ROOT / "deliverables/Laboratorio_3_ASL_Recognition.pdf"]
+    required = [ROOT / "artifacts/metrics/smoke.json", ROOT / "artifacts/manifests/standard.json", ROOT / "artifacts/metrics/standard-summary.json", ROOT / "artifacts/metrics/model-comparison.csv", ROOT / "deliverables/Laboratorio_3_ASL_Recognition.html", ROOT / "deliverables/Laboratorio_3_ASL_Recognition.pdf"]
     missing = [str(path.relative_to(ROOT)) for path in required if not path.exists()]
     if missing: raise SystemExit(f"Missing published artifacts: {missing}")
     smoke = json.loads(required[0].read_text()); assert smoke["data_source"] == "synthetic"
-    print("Published artifact structure is valid; smoke metrics remain explicitly synthetic.")
+    standard = json.loads(required[2].read_text()); assert standard["data_source"] == "asl_kaggle_standard"
+    print("Published standard artifacts are valid; smoke metrics remain explicitly synthetic and separate.")
 
 
 def main() -> None:
@@ -74,12 +78,22 @@ def main() -> None:
     prep = sub.add_parser("prepare"); prep.add_argument("--config", type=Path, required=True); prep.add_argument("--fast", action="store_true")
     train = sub.add_parser("train-smoke"); train.add_argument("--config", type=Path, default=ROOT / "configs/smoke.yaml"); train.add_argument("--output", type=Path, default=ROOT / "artifacts/metrics/smoke.json")
     bench = sub.add_parser("benchmark"); bench.add_argument("--config", type=Path, default=ROOT / "configs/standard.yaml")
+    standard = sub.add_parser("train-standard"); standard.add_argument("--config", type=Path, default=ROOT / "configs/standard.yaml"); standard.add_argument("--manifest", type=Path, default=ROOT / "artifacts/manifests/standard.csv")
+    improved = sub.add_parser("train-improved"); improved.add_argument("--config", type=Path, default=ROOT / "configs/improved.yaml"); improved.add_argument("--manifest", type=Path, default=ROOT / "artifacts/manifests/standard.csv"); improved.add_argument("--overwrite", action="store_true")
+    sub.add_parser("verify-improved")
+    provisional = sub.add_parser("evaluate-provisional"); provisional.add_argument("--dataset-root", type=Path, default=ROOT / "data/raw"); provisional.add_argument("--manifest", type=Path, default=ROOT / "artifacts/manifests/standard.csv"); provisional.add_argument("--checkpoint", type=Path, default=ROOT / "artifacts/runs/improved/C_partial_augmentation.pt"); provisional.add_argument("--config", type=Path, default=ROOT / "configs/improved.yaml"); provisional.add_argument("--overwrite", action="store_true")
+    sub.add_parser("verify-provisional")
     sub.add_parser("external-check"); sub.add_parser("verify-published")
     args = parser.parse_args()
     if args.command == "download": download(args.destination)
     elif args.command == "prepare": prepare(args.config, args.fast)
     elif args.command == "train-smoke": print(json.dumps(train_smoke(load_config(args.config), args.output), indent=2))
     elif args.command == "benchmark": benchmark(args.config)
+    elif args.command == "train-standard": run_standard(load_config(args.config), args.manifest)
+    elif args.command == "train-improved": run_improved(args.config, args.manifest, args.overwrite)
+    elif args.command == "verify-improved": verify_improved()
+    elif args.command == "evaluate-provisional": evaluate_provisional(args.dataset_root, args.manifest, args.checkpoint, args.config, args.overwrite)
+    elif args.command == "verify-provisional": verify_provisional()
     elif args.command == "external-check": external_check()
     elif args.command == "verify-published": verify_published()
 
