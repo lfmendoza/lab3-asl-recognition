@@ -28,7 +28,7 @@ El preprocesamiento aplica orientación EXIF → RGB → resize 64×64 → tenso
 
 ## Comandos
 
-`just bootstrap`, `data`, `eda`, `train-smoke`, `train-standard`, `train-improved`, `diagnose-robust`, `prepare-robust`, `train-robust`, `freeze-robust`, `evaluate-robust-audit`, `verify-robust`, `evaluate-provisional`, `verify-provisional`, `evaluate-external`, `evaluate`, `notebook`, `report`, `refresh-results`, `test`, `lint` y `verify`. Robust-v3 mantiene un manifest agrupado independiente, entrena solo con train/validation y exige freeze/hash antes del único acceso audit. El ensayo provisional no sustituye fotografías propias. `verify` es idempotente; CI no entrena robust-v3 ni requiere checkpoints ignorados. Los comandos mutables se niegan a sobrescribir resultados sin una opción explícita.
+`just bootstrap`, `data`, `eda`, `train-smoke`, `train-standard`, `train-improved`, `diagnose-robust`, `prepare-robust`, `train-robust`, `freeze-robust`, `evaluate-robust-audit`, `verify-robust`, `evaluate-provisional`, `verify-provisional`, `check-external`, `evaluate-external`, `verify-external`, `evaluate`, `notebook`, `report`, `refresh-results`, `test`, `lint` y `verify`. Robust-v3 mantiene un manifest agrupado independiente, entrena solo con train/validation y exige freeze/hash antes del único acceso audit. El ensayo provisional no sustituye fotografías propias. `verify` es idempotente; CI no entrena robust-v3 ni requiere checkpoints ignorados. Los comandos mutables se niegan a sobrescribir resultados sin una opción explícita.
 
 ## Estructura y reproducibilidad
 
@@ -36,7 +36,7 @@ Código autoritativo en `src/asl_recognition/`; configuraciones en `configs/`; p
 
 ## Fotografías propias y privacidad
 
-Coloque archivos sin versionar en `.local/group-signs/<integrante>/<LETRA>_<n>.jpg`, con cinco letras distintas por integrante. Ejecute `uv run asl external-check`. Las originales no se publican automáticamente; se requiere consentimiento explícito para incluir cuadrículas derivadas. No use estas fotos para tuneo. El prototipo puede degradarse por iluminación, fondo, cámara, ángulo, distancia, lateralidad y domain shift.
+Coloque archivos sin versionar en `.local/group-signs/<integrante>/<LETRA>_<n>.jpg`, con cinco letras distintas por integrante. Ejecute `just check-external` para validar la estructura y luego `just evaluate-external` para puntuar esas fotografías con el modelo congelado robust-v3 (verifica el SHA-256 del checkpoint antes de inferir). El resultado se publica en `artifacts/metrics/external-{predictions.csv,summary.json}` y `reports/figures/external-signs.png`; las imágenes originales permanecen sin versionar y se requiere consentimiento explícito para incluir cuadrículas derivadas. Esta evaluación nunca se usa para tuneo ni selección de modelos. El prototipo puede degradarse por iluminación, fondo, cámara, ángulo, distancia, lateralidad y domain shift.
 
 ## Regeneración y entregables
 

@@ -29,8 +29,14 @@ evaluate-provisional:
 verify-provisional:
     uv run asl verify-provisional
 
-evaluate-external:
+check-external:
     uv run asl external-check
+
+evaluate-external:
+    MPLCONFIGDIR=/tmp/lab3-mpl-cache uv run asl evaluate-external
+
+verify-external:
+    uv run asl verify-external
 
 diagnose-robust:
     uv run asl diagnose-robust

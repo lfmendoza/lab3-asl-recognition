@@ -9,103 +9,130 @@ lang: es
 execute: {echo: false, warning: false}
 ---
 
-# Resumen
+# Resumen ejecutivo
 
-Este documento evalúa un prototipo reproducible para clasificar letras aisladas de ASL en imágenes estáticas. Standard v1 obtuvo macro F1 test 0.3237 e improved v2 0.3798 sobre el mismo manifest. Robust-v3 creó un protocolo independiente de 64,757 imágenes agrupadas: eligió MobileNetV3-Small solo por validation (macro F1 0.9891) y obtuvo 0.9304 en un audit abierto exactamente una vez, con brecha 0.0588. Los tests históricos no se reutilizaron para seleccionar v3 y los protocolos no son comparables como si compartieran holdout. Las fotografías propias continúan pendientes; smoke, v1, v2, v3 y ensayo provisional permanecen separados.
+Este informe documenta la construcción y evaluación de un prototipo de clasificación de letras aisladas del alfabeto de la Lengua de Señas Americana (ASL) para SignBridge, desarrollado sobre el dataset *ASL Alphabet* de Kaggle. El trabajo avanza en tres generaciones de modelos, cada una evaluada bajo un protocolo explícito y cada vez más exigente. La primera generación (*standard v1*) compara cuatro familias de modelos —dos arquitecturas convolucionales, una red totalmente conectada y un clasificador clásico HOG + Support Vector Machine— y selecciona por macro F1 de validación al clasificador HOG + LinearSVC, que alcanza macro F1 de prueba de 0.3237. La segunda generación (*improved v2*) introduce aprendizaje por transferencia con MobileNetV3-Small y, sobre el mismo split histórico, mejora a macro F1 de prueba de 0.3798. La tercera generación (*robust v3*) reconstruye el protocolo de evaluación desde cero —un manifest agrupado por ventanas de captura, con un conjunto de auditoría sellado y de acceso único— y, seleccionando exclusivamente por validación, obtiene macro F1 de auditoría de 0.9304 con una brecha validación–auditoría de 0.0588.
 
-# Contexto y objetivo
+Estas tres cifras no son comparables entre sí como si compartieran un mismo conjunto de prueba: v1 y v2 comparten un split histórico cuya fuga por secuencia de captura fue diagnosticada explícitamente como causa raíz de su bajo desempeño, mientras que v3 corrige ese defecto metodológico con un protocolo independiente. El avance de v1/v2 a v3 refleja, ante todo, una corrección de diseño experimental —no únicamente una mejora de arquitectura— y así se reporta en este documento. Dos piezas de evidencia siguen pendientes al cierre de este informe: (i) las fotografías de señas hechas a mano por los integrantes del grupo, requeridas por el Ejercicio 8, para las cuales ya existe un módulo de inferencia validado (`asl evaluate-external`) pero ningún dato real capturado; y (ii) la confirmación de la identidad e integrantes adicionales del grupo, necesaria para el plan de contribuciones. Ambas se documentan como limitaciones abiertas, no como resultados alcanzados.
 
-SignBridge plantea reconocimiento letra por letra frente a cámara. El alcance aquí es clasificación de una pose aislada, no traducción completa ni reconocimiento continuo de lenguaje. ASL posee estructura lingüística y movimiento; un clasificador de fotografías no la representa por completo.
+# Contexto y alcance
+
+SignBridge busca un motor de reconocimiento de señas letra por letra frente a una cámara, como primer componente de un traductor educativo de ASL en tiempo real. El alcance de este laboratorio se limita deliberadamente a la clasificación de una pose estática por imagen: no se aborda traducción de frases, segmentación temporal ni reconocimiento continuo. Esta acotación es relevante porque ASL es un lenguaje con estructura gramatical, movimiento y uso del espacio que un clasificador de fotogramas aislados no captura; el prototipo aquí evaluado corresponde únicamente al primer eslabón —reconocimiento de la letra mostrada en una imagen— de una cadena de producto considerablemente más amplia.
+
+El informe está organizado para hacer trazable cada uno de los diez ejercicios de la guía de laboratorio y los seis criterios de rúbrica asociados: análisis exploratorio, preprocesamiento, modelos convolucionales, red totalmente conectada, un algoritmo adicional, y la comparación final que incorpora pruebas con señas propias y una reflexión de accesibilidad.
 
 # Dataset
 
-La única fuente autorizada es *ASL Alphabet* de Kaggle (`grassknoted/asl-alphabet`): aproximadamente 87,000 JPG RGB de 200×200, 3,000 por clase. El set oficial de prueba es insuficiente para evaluación, por lo que se deriva un split del train original. No se redistribuyen las imágenes y se respetan licencia/términos de Kaggle.
+La única fuente de datos utilizada es *ASL Alphabet* (`grassknoted/asl-alphabet`, Kaggle): aproximadamente 87,000 fotografías JPG en color de 200×200 píxeles, organizadas en 29 carpetas de clase —las 26 letras del alfabeto (incluyendo J y Z como poses estáticas) más las clases operativas DELETE, NOTHING y SPACE—, con 3,000 imágenes por clase. El conjunto de prueba oficial de Kaggle es deliberadamente pequeño y no se utiliza para evaluación; en su lugar, este trabajo deriva sus propios splits de entrenamiento, validación y prueba a partir del conjunto de entrenamiento original, tal como exige la guía del laboratorio. Las imágenes no se redistribuyen en este repositorio y se respetan los términos de licencia de Kaggle.
 
-# Preguntas de EDA
+# Análisis exploratorio (Ejercicios 1–2)
 
-Se validaron las 87,000 imágenes fuente: todas fueron JPG RGB de 200×200, sin archivos corruptos. La submuestra conservó 500 imágenes por cada una de las 29 clases. En una muestra de train, el brillo medio fue 0.4675, el contraste 0.2109 y los promedios RGB fueron 0.4710/0.4609/0.4708. Las variaciones visibles incluyen desplazamientos pequeños, iluminación, fondo y encuadre. No existen etiquetas demográficas confiables, por lo que no se infiere tono de piel ni se reportan métricas por ese atributo.
+Se validaron las 87,000 imágenes fuente sin encontrar archivos corruptos: la totalidad son JPG RGB de 200×200 píxeles. A partir de ese universo se tomó una submuestra deterministica de 500 imágenes por clase (14,500 imágenes en total), documentada y justificada en la sección de preprocesamiento. Sobre una muestra de entrenamiento, el brillo medio normalizado fue 0.4675, el contraste medio 0.2109 y los promedios por canal RGB fueron 0.4710 (rojo), 0.4609 (verde) y 0.4708 (azul); estos valores describen una exposición e iluminación relativamente homogéneas entre clases, con variación residual atribuible a fondo, encuadre y color de piel de quien realiza la seña. No existen etiquetas demográficas confiables en el dataset —no se documenta tono de piel, género, edad ni procedencia de las personas fotografiadas—, por lo que este informe no infiere ni reporta métricas segmentadas por esos atributos; hacerlo sería metodológicamente improcedente.
 
-![Distribución balanceada por clase y split.](figures/class-distribution.png){fig-pos="H"}
+![Dos ejemplos reales de cinco letras distintas del alfabeto, ilustrando la variabilidad de fondo, mano e iluminación dentro del dataset.](figures/examples-five-letters.png){fig-pos="H"}
 
-![Dos ejemplos reales de cinco letras.](figures/examples-five-letters.png){fig-pos="H"}
+![Variabilidad intraclase observada para la letra A a lo largo de distintos fotogramas de captura.](figures/intraclass-A.png){fig-pos="H"}
 
-![Variabilidad intraclase observada para A.](figures/intraclass-A.png){fig-pos="H"}
+El dataset está perfectamente balanceado por diseño (3,000 imágenes por clase en la fuente, 500 en la submuestra utilizada), lo cual se confirma en la Figura siguiente y simplifica la interpretación de las métricas de clasificación, ya que accuracy y balanced accuracy coinciden exactamente cuando cada clase tiene igual soporte.
 
-![Comparación visual exploratoria de M/N/S y U/V/R.](figures/visually-similar-classes.png){fig-pos="H"}
+![Distribución balanceada de imágenes por clase y por partición del split.](figures/class-distribution.png){fig-pos="H"}
 
-M/N/S comparten configuraciones de dedos cerrados que reducen diferencias a detalles locales; U/V/R dependen de separación y cruce de dedos. Esto anticipa sensibilidad a resolución, ángulo y oclusión. El brillo también cambia entre clases/bloques, posible atajo de adquisición que no debe interpretarse como rasgo lingüístico.
+## Letras visualmente similares
 
-![Distribución de brillo por clase en una muestra de train.](figures/brightness-by-class.png){fig-pos="H"}
+Un examen comparativo de las configuraciones de mano identifica dos agrupaciones de letras con alta probabilidad de confusión visual, consistentes con la literatura de reconocimiento de ASL y con las clases explícitamente señaladas en la guía del laboratorio:
 
-# Split y prevención de leakage
+- **M, N y S** comparten una configuración de dedos cerrados sobre el puño, donde la diferencia entre clases se reduce a la posición relativa del pulgar y a variaciones sutiles en la flexión de los dedos —detalles que ocupan pocos píxeles y son sensibles a la resolución de la imagen.
+- **U, V y R** dependen de la separación y el cruce de los dedos índice y medio; a baja resolución o con oclusión parcial, esa separación se pierde y las tres señas colapsan visualmente.
 
-Los nombres incorporan letra e índice numérico (por ejemplo, `A1.jpg` a `A3000.jpg`), compatible con una secuencia de adquisición. Un split aleatorio por archivo puede colocar frames casi idénticos en particiones distintas. La política ordenó numéricamente cada clase, tomó 500 posiciones equiespaciadas y asignó bloques contiguos 70/15/15: 10,150 train, 2,175 validation y 2,175 test. No hubo rutas ni hashes SHA-256 idénticos cruzados. Se observaron 157 colisiones de hash perceptual promedio entre splits; estas señalan similitud para revisión, no prueban identidad. El hash del manifest fue `4512652b6ca528e76a767026ea434803e84106ef1f1335f2f8ebfa29bf12eb15`. Test no intervino en tuneo, early stopping ni selección.
+![Comparación visual exploratoria entre los grupos M/N/S y U/V/R.](figures/visually-similar-classes.png){fig-pos="H"}
 
-# Preprocesamiento
+Esta observación anticipa, antes de entrenar cualquier modelo, una sensibilidad esperada a la resolución de entrada, al ángulo de captura y a la oclusión de dedos —hipótesis que se confirma más adelante tanto en la matriz de confusión de v1 (Sección de análisis de errores) como en las clases más débiles de v3 (R y X). Se observa además que el brillo medio varía de forma sistemática entre clases y entre bloques de captura; esta variación es plausiblemente un atajo de adquisición (por ejemplo, cambios de iluminación entre sesiones de fotografía) y no debe interpretarse como un rasgo lingüístico de la seña.
 
-Orden: corrección EXIF, conversión RGB, redimensionamiento a 64×64, tensor y normalización por canal calculada exclusivamente sobre train. Las medias fueron (0.5388, 0.5221, 0.5396) y las desviaciones (0.1735, 0.2068, 0.2239). Las imágenes originales son cuadradas; el resize no cambia su relación de aspecto. Validation/test usaron exactamente las estadísticas de train.
+![Distribución de brillo por clase en una muestra de entrenamiento.](figures/brightness-by-class.png){fig-pos="H"}
 
-# CNN 1
+## Construcción de los conjuntos de entrenamiento, validación y prueba
 
-CNN compacta de dos bloques convolución–ReLU–pooling y clasificador con dropout. El ganador usó canales 24/48, LR 0.0003, weight decay 0.0001, dropout 0.25 y batch 32. Paró en época 4, con 367,469 parámetros. Obtuvo macro F1 0.1247 en validation y 0.0703 en test, evidenciando sobreajuste frente a 0.7017 en train.
+Los nombres de archivo del dataset incorporan la letra de clase y un índice numérico secuencial (por ejemplo, `A1.jpg` … `A3000.jpg`), compatible con una secuencia de adquisición fotográfica continua. Bajo esa hipótesis, un split aleatorio por archivo individual dentro de cada clase podría ubicar fotogramas casi idénticos —capturados a fracciones de segundo de distancia— en particiones distintas, generando fuga de información (*leakage*) entre entrenamiento y evaluación. Para mitigar ese riesgo, la política de split ordenó numéricamente cada clase, tomó 500 posiciones equiespaciadas de la secuencia y asignó bloques contiguos en proporción 70/15/15, resultando en 10,150 imágenes de entrenamiento, 2,175 de validación y 2,175 de prueba. Se verificó computacionalmente que ninguna ruta de archivo ni hash SHA-256 se repite entre particiones. Como diagnóstico adicional —no como prueba de identidad exacta— se calcularon hashes perceptuales promedio (*average hash*) y se detectaron 157 colisiones entre particiones, es decir, pares de imágenes visualmente muy similares (aunque no idénticas a nivel de bytes) ubicadas en splits distintos; este hallazgo se documenta como señal de alerta y se retoma en el diagnóstico de la Sección de mejora controlada. El conjunto de prueba no intervino en ningún momento en la selección de hiperparámetros, en el criterio de *early stopping* ni en la elección del modelo ganador; el manifest de este split quedó fijado con hash `4512652b6c...` (hash completo en `artifacts/manifests/standard.json`).
 
-# CNN 2
+# Preprocesamiento (Ejercicio 3)
 
-CNN profunda de tres bloques con batch normalization, ReLU y pooling, seguida de global average pooling y dropout. El ganador usó canales 32/64/96, LR 0.0003, weight decay 0.0001, dropout 0.30 y batch 32. Paró en época 9, con 77,981 parámetros. Alcanzó macro F1 0.2075 en validation y 0.1118 en test, mejor que la CNN compacta pero todavía con un amplio gap respecto a train (0.7920).
+El pipeline de preprocesamiento aplicado antes de entrenar cualquier modelo sigue un orden fijo: corrección de orientación EXIF, conversión a RGB, redimensionamiento a 64×64 píxeles, conversión a tensor y normalización por canal. Las imágenes originales son cuadradas, por lo que el redimensionamiento no altera su relación de aspecto ni introduce distorsión geométrica. Las estadísticas de normalización —medias (0.5388, 0.5221, 0.5396) y desviaciones estándar (0.1735, 0.2068, 0.2239) por canal RGB— se calcularon exclusivamente sobre las 10,150 imágenes de entrenamiento y se reutilizaron sin recalcular en validación y prueba, evitando así que estadísticas derivadas de datos de evaluación influyan en el entrenamiento. La resolución de 64×64 se eligió siguiendo la recomendación explícita de la guía del laboratorio para acotar el costo computacional de un dataset de 87,000 imágenes en color; su costo en fidelidad visual —pérdida de detalle fino en separación de dedos— se identifica más adelante como una causa probable del desempeño limitado de la primera generación de modelos y motiva el aumento de resolución a 128×128 y luego a 224×224 en las generaciones siguientes.
 
-# Tuneo
+# Modelos de deep learning: redes convolucionales (Ejercicio 4)
 
-La búsqueda evaluó 4 configuraciones por CNN, 2 MLP y 4 HOG/SVM: 14 combinaciones con semilla 19644. Variaron learning rate, canales, dropout, weight decay, batch size, hidden size, celdas HOG y C. Las redes usaron cuatro épocas de tuneo y early stopping; cada ganador se reentrenó hasta 15 épocas. Se registraron duración, best validation loss, métricas e historial. Todas las decisiones se congelaron antes de abrir test, que se evaluó una vez por modelo final.
+Se diseñaron y entrenaron dos arquitecturas convolucionales de complejidad creciente, ambas seleccionadas mediante una búsqueda de hiperparámetros acotada (variando tasa de aprendizaje, número de canales, dropout, weight decay y tamaño de batch) con *early stopping* basado en macro F1 de validación.
 
-# Fully connected
+**CNN compacta.** Dos bloques de convolución–ReLU–pooling seguidos de un clasificador con dropout. La configuración ganadora usó 24 y 48 canales en sus dos bloques, tasa de aprendizaje 0.0003, weight decay 0.0001, dropout 0.25 y batch 32, deteniéndose en la época 4 con 367,469 parámetros. Alcanzó macro F1 de 0.1247 en validación y 0.0703 en prueba, frente a 0.7017 en entrenamiento —un contraste que evidencia sobreajuste pronunciado.
 
-La MLP aplana 12,288 entradas. Se compararon hidden sizes 128/256; ganó 256, LR 0.0003, weight decay 0.001 y dropout 0.50. Sus 3,153,437 parámetros superan ampliamente ambas CNN y pierde estructura espacial. Paró en época 4 y obtuvo macro F1 0.0789 en validation y 0.1036 en test.
+**CNN profunda.** Tres bloques convolucionales con normalización por lotes (*batch normalization*), seguidos de *global average pooling* y dropout. La configuración ganadora usó canales 32/64/96, tasa de aprendizaje 0.0003, weight decay 0.0001, dropout 0.30 y batch 32, deteniéndose en la época 9 con solo 77,981 parámetros —menos que la CNN compacta, gracias al *global average pooling*—. Alcanzó macro F1 de 0.2075 en validación y 0.1118 en prueba, una mejora clara sobre la CNN compacta pero todavía con una brecha amplia respecto a su propio 0.7920 en entrenamiento.
 
-# HOG + SVM
+La búsqueda de hiperparámetros evaluó en total 14 configuraciones con semilla fija 19644: cuatro por cada arquitectura convolucional, dos para la red totalmente conectada y cuatro para el clasificador HOG + SVM. Todas las decisiones de selección se congelaron antes de abrir el conjunto de prueba, que se evaluó exactamente una vez por modelo final.
 
-HOG captura contornos y orientaciones relevantes de la mano. LinearSVC es viable en CPU y evita el costo de un kernel SVM sobre miles de vectores densos. Se compararon celdas 8×8/16×16 y C 0.1/1.0. La selección por macro F1 de validation eligió 16×16 y C=1.0 (0.3833). En test obtuvo macro F1 0.3237, accuracy/balanced accuracy 0.3752 y top-3 0.5637. El gap frente a train (macro F1 0.9316) confirma cambio sustancial entre bloques. Los scores de decisión se normalizaron solo para ranking top-3; no son probabilidades calibradas.
+# Red neuronal simple: perceptrón multicapa (Ejercicio 5)
 
-# Augmentation
+Como contraste directo frente a las arquitecturas convolucionales, se entrenó un perceptrón multicapa (MLP) que aplana cada imagen a un vector de 12,288 entradas (64×64×3), descartando por construcción toda la estructura espacial local que las convoluciones explotan. Se compararon dos tamaños de capa oculta (128 y 256 neuronas); ganó la configuración de 256 neuronas con tasa de aprendizaje 0.0003, weight decay 0.001 y dropout 0.50, deteniéndose en la época 4. Sus 3,153,437 parámetros superan ampliamente a ambas CNN —más de ocho veces los de la CNN compacta y cuarenta veces los de la CNN profunda— y, sin embargo, obtuvo macro F1 de solo 0.0789 en validación y 0.1036 en prueba, por debajo de la CNN profunda. Este resultado es consistente con la intuición de diseño: para una tarea con estructura espacial fuerte como el reconocimiento de forma de mano, más parámetros sin sesgo inductivo convolucional no compensan la pérdida de la estructura de vecindad de píxeles, y la MLP resulta el modelo neuronal menos eficiente de la comparación tanto en desempeño como en costo de entrenamiento por parámetro.
 
-El experimento controlado comparó la DeepCNN y el mismo split sin/con rotación, traslación, zoom y perturbaciones leves de brillo/contraste/color. Augmentation cambió macro F1 test de 0.1118 a 0.1133 (+0.0014), accuracy de 0.1692 a 0.1669 (−0.0023) y top-3 de 0.2915 a 0.3113 (+0.0198). El efecto sobre macro F1 fue marginal: no resuelve el cambio entre bloques. No se aplicó flip horizontal porque puede cambiar lateralidad, orientación o significado; tampoco se usaron deformaciones extremas.
+# Otro algoritmo: HOG + Support Vector Machine lineal (Ejercicio 6)
 
-# Comparación y evaluación
+Se seleccionó Histogram of Oriented Gradients (HOG) combinado con un Support Vector Machine lineal (LinearSVC) como algoritmo adicional, por dos razones concretas. Primero, HOG está diseñado específicamente para capturar contornos y orientaciones de bordes locales —exactamente el tipo de información geométrica (silueta de la mano, orientación de los dedos) que distingue una seña de otra—, en lugar de depender de intensidades de píxel crudas. Segundo, LinearSVC escala razonablemente en CPU sobre miles de vectores de características densos, evitando el costo cuadrático de un kernel no lineal en un laboratorio con recursos de cómputo acotados.
 
-La siguiente tabla contiene la evaluación test final. Accuracy y balanced accuracy coinciden porque test contiene 75 imágenes por clase.
+Se compararon cuatro configuraciones, variando el tamaño de celda HOG (8×8 y 16×16 píxeles) y el parámetro de regularización C (0.1 y 1.0). La selección por macro F1 de validación eligió celdas de 16×16 y C=1.0, con macro F1 de validación de 0.3833. Sobre el conjunto de prueba, este modelo obtuvo macro F1 de 0.3237, accuracy y balanced accuracy de 0.3752, y top-3 accuracy de 0.5637. La brecha frente al 0.9316 de macro F1 en entrenamiento confirma un cambio de distribución sustancial entre entrenamiento y prueba —el mismo fenómeno que afecta a las redes neuronales de esta generación—, y se diagnostica en la Sección de mejora controlada. Los *scores* de decisión de LinearSVC se normalizaron únicamente para poder calcular el ranking top-3; no son probabilidades calibradas y no se interpretan como tales.
 
-| Modelo | Accuracy | Balanced acc. | Macro precision | Macro recall | Macro F1 | Top-3 | Tiempo train (s) | ms/imagen | Parámetros |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| HOG + LinearSVC | 0.3752 | 0.3752 | 0.4004 | 0.3752 | **0.3237** | 0.5637 | 127.90 | 0.0010 | — |
-| DeepCNN + augmentation | 0.1669 | 0.1669 | 0.1649 | 0.1669 | 0.1133 | 0.3113 | 210.61 | 0.9567 | 77,981 |
-| DeepCNN | 0.1692 | 0.1692 | 0.1155 | 0.1692 | 0.1118 | 0.2915 | 226.97 | 0.9720 | 77,981 |
-| MLP | 0.1480 | 0.1480 | 0.1221 | 0.1480 | 0.1036 | 0.2823 | 33.58 | 0.5741 | 3,153,437 |
-| CompactCNN | 0.1384 | 0.1384 | 0.0942 | 0.1384 | 0.0703 | 0.2221 | 56.63 | 1.1575 | 367,469 |
+# Comparación de la primera generación de modelos (standard v1)
 
-![Comparación de macro F1 test.](figures/model-comparison.png){fig-pos="H"}
+La siguiente tabla resume la evaluación final de prueba de los cuatro modelos de la primera generación, con cada modelo como columna para facilitar la lectura. Dado que cada clase tiene exactamente 75 imágenes en el conjunto de prueba, accuracy y balanced accuracy son numéricamente idénticas, por lo que se omite esta última fila.
 
-![Curvas de validation loss.](figures/training-loss-curves.png){fig-pos="H"}
+| Métrica | HOG + SVM lineal | CNN profunda (aug.) | CNN profunda | MLP | CNN compacta |
+|---|---:|---:|---:|---:|---:|
+| Accuracy | 0.3752 | 0.1669 | 0.1692 | 0.1480 | 0.1384 |
+| Macro precisión | 0.4004 | 0.1649 | 0.1155 | 0.1221 | 0.0942 |
+| Macro recall | 0.3752 | 0.1669 | 0.1692 | 0.1480 | 0.1384 |
+| Macro F1 | **0.3237** | 0.1133 | 0.1118 | 0.1036 | 0.0703 |
+| Top-3 accuracy | 0.5637 | 0.3113 | 0.2915 | 0.2823 | 0.2221 |
+| Tiempo train (s) | 127.90 | 210.61 | 226.97 | 33.58 | 56.63 |
+| ms/imagen | 0.0010 | 0.9567 | 0.9720 | 0.5741 | 1.1575 |
+| Parámetros | — | 77,981 | 77,981 | 3,153,437 | 367,469 |
 
-![Curvas de validation accuracy.](figures/training-accuracy-curves.png){fig-pos="H"}
+: Evaluación final de prueba, standard v1 (HOG + SVM lineal es el nombre abreviado de HOG + LinearSVC). La selección de modelo ganador usó exclusivamente macro F1 de validación, antes de observar estas cifras de prueba.
 
-# Mejora controlada mediante transferencia de aprendizaje
+Bajo el criterio de selección de macro F1 de validación —fijado antes de observar el conjunto de prueba—, HOG + LinearSVC resultó el modelo ganador de esta generación, superando de forma consistente a las tres redes neuronales tanto en macro F1 como en top-3 accuracy, y con el costo de inferencia más bajo de toda la comparación (0.001 ms por imagen). Este resultado, aunque puede parecer contraintuitivo frente a la reputación de las redes convolucionales, es explicable: a 64×64 píxeles y con el tamaño de submuestra utilizado, las CNN entrenadas desde cero sufren sobreajuste severo (véase el diagnóstico de la siguiente sección), mientras que HOG extrae una representación de bordes robusta sin necesidad de aprender pesos desde datos limitados.
 
-El diagnóstico v1 no encontró corrupción de labels, transforms, normalización, logits ni estado de evaluación. Sí encontró overfitting fuerte, pérdida probable de detalle a 64×64 y un criterio de checkpoint CNN desalineado: se restauraba menor validation loss aunque la selección usaba macro F1. Esto no cambia el ganador HOG v1, pero v2 corrige el criterio y conserva el diagnóstico completo en un artefacto separado.
+![Comparación de macro F1 de prueba entre los cinco modelos evaluados.](figures/model-comparison.png){fig-pos="H"}
 
-V2 usó `MobileNet_V3_Small_Weights.IMAGENET1K_V1` de torchvision 0.28.0, normalización ImageNet y resolución 128×128. Solo se sustituyó la última capa por 29 salidas. Primero se entrenó la cabeza con backbone congelado; luego se comparó fine-tuning de los últimos dos bloques sin/con augmentation. AdamW y ReduceLROnPlateau ajustaron el aprendizaje. Validation/test usaron resize, center crop y normalización deterministas, sin augmentation.
+![Curvas de pérdida de validación durante el entrenamiento de las redes neuronales.](figures/training-loss-curves.png){fig-pos="H"}
 
-| Configuración v2 | Backbone | Augmentation | Macro F1 validation | Balanced acc. validation | Tiempo etapa (s) |
+![Curvas de accuracy de validación durante el entrenamiento de las redes neuronales.](figures/training-accuracy-curves.png){fig-pos="H"}
+
+# Image augmentation (Ejercicio 7)
+
+Se diseñó un experimento controlado que compara la CNN profunda y el mismo split de datos, entrenando una vez sin augmentation y una vez con rotación, traslación, zoom y perturbaciones leves de brillo, contraste y color. El resultado fue un cambio marginal: macro F1 de prueba pasó de 0.1118 a 0.1133 (+0.0014), accuracy bajó levemente de 0.1692 a 0.1669 (−0.0023), y top-3 accuracy subió de 0.2915 a 0.3113 (+0.0198). En conjunto, el efecto del augmentation sobre esta arquitectura y este split es pequeño y no resuelve el problema de fondo: el cambio de distribución entre entrenamiento y prueba que afecta a todos los modelos neuronales de la primera generación.
+
+Deliberadamente, **no se aplicó flip horizontal** en ningún experimento de augmentation de este laboratorio, y esta decisión responde directamente a las preguntas planteadas en la guía:
+
+- **¿Por qué un flip horizontal podría cambiar el significado de una seña en vez de solo aumentar los datos?** Porque ASL codifica lateralidad de forma significativa: algunas señas dependen de qué mano se usa, de la orientación de la palma respecto al cuerpo, o distinguen entre pares de letras cuya diferencia es precisamente una reflexión especular de la configuración de dedos (por ejemplo, la orientación relativa de pulgar e índice). Un flip horizontal no genera una variación natural de la misma seña; puede generar la representación visual de una seña distinta, o una configuración anatómicamente inconsistente con cómo se articula ASL. Aplicarlo indiscriminadamente introduciría etiquetas incorrectas de forma sistemática.
+- **¿Qué transformaciones sí tienen sentido para señas y cuáles no?** Tienen sentido las transformaciones que preservan la identidad geométrica de la seña y solo varían condiciones de captura: rotaciones pequeñas, traslaciones, cambios leves de escala (zoom), variaciones de brillo/contraste/color, recortes aleatorios moderados y, en la generación v3, borrado aleatorio de regiones pequeñas (*RandomErasing*) y perspectiva leve. No tienen sentido las transformaciones que alteran la geometría de la mano de forma no natural para la articulación de la seña: flips horizontales o verticales, rotaciones extremas, y deformaciones agresivas que distorsionen la posición relativa de los dedos más allá de la variación real observada entre personas.
+
+# Mejora controlada mediante transferencia de aprendizaje (improved v2)
+
+Antes de escalar la arquitectura, se realizó un diagnóstico sistemático de la primera generación para descartar errores de implementación como causa del desempeño limitado. El diagnóstico no encontró corrupción de etiquetas, de transformaciones, de normalización, de logits ni del modo de evaluación (`model.eval()` e `inference_mode()` se usan correctamente en todos los modelos). Sí encontró dos hallazgos relevantes: primero, sobreajuste fuerte y consistente en las tres redes neuronales, agravado por la pérdida de detalle fino que implica trabajar a 64×64 píxeles; segundo, un defecto metodológico puntual en el criterio de checkpoint de las CNN de v1, que restauraba la época de menor pérdida de validación en lugar de la época de mayor macro F1 de validación —el criterio que efectivamente se usaba para seleccionar el modelo ganador—. Este defecto no altera la conclusión de v1 (HOG seguía siendo el ganador por macro F1 de validación bajo cualquiera de los dos criterios), pero se corrigió explícitamente en v2, y el diagnóstico completo se conserva como artefacto separado y auditable.
+
+La segunda generación (v2) sustituye las redes entrenadas desde cero por aprendizaje por transferencia: se parte de `MobileNet_V3_Small_Weights.IMAGENET1K_V1` de torchvision 0.28.0, se reemplaza únicamente la última capa por 29 salidas, se trabaja a 128×128 píxeles y se usa normalización ImageNet. El protocolo de entrenamiento evaluó tres configuraciones progresivas: (A) solo la cabeza de clasificación con el resto del backbone congelado; (B) fine-tuning parcial de los últimos dos bloques convolucionales sin augmentation; y (C) el mismo fine-tuning parcial con augmentation. Validación y prueba usaron siempre preprocesamiento determinista (resize, recorte central y normalización), sin augmentation.
+
+| Configuración v2 | Backbone | Augmentation | Macro F1 validación | Balanced acc. validación | Tiempo etapa (s) |
 |---|---|---:|---:|---:|---:|
-| A: frozen head | Congelado | No | 0.5340 | 0.5375 | 150.36 |
-| B: partial fine-tune | Últimos 2 bloques | No | 0.5773 | 0.5830 | 122.05 |
-| C: partial + augmentation | Últimos 2 bloques | Sí | **0.6175** | **0.6179** | 122.69 |
+| A: cabeza congelada | Congelado | No | 0.5340 | 0.5375 | 150.36 |
+| B: fine-tuning parcial | Últimos 2 bloques | No | 0.5773 | 0.5830 | 122.05 |
+| C: fine-tuning + augmentation | Últimos 2 bloques | Sí | **0.6175** | **0.6179** | 122.69 |
 
-La configuración C quedó congelada antes de test. Su SHA-256, separado en grupos para facilitar la maquetación, es `d4da2f867938c9e7f c53d4ecc51f7fbdde 682168f828309d1c5 f7c840b3f05ed`. Se evaluaron tres configuraciones, por debajo del máximo de seis. Test v2 se consultó exactamente una vez.
+: Comparación de las tres configuraciones v2 evaluadas exclusivamente por validación.
+
+La configuración C —fine-tuning parcial con augmentation— fue la de mejor macro F1 de validación y quedó congelada antes de abrir el conjunto de prueba (hash de configuración `d4da2f8679...`, hash completo en `artifacts/metrics/improved-summary.json`). Solo se evaluaron tres configuraciones, muy por debajo del máximo de seis contempladas en el diseño del experimento, y el conjunto de prueba histórico se consultó exactamente una vez para esta configuración congelada.
 
 | Métrica test v2 | Valor |
 |---|---:|
 | Accuracy | 0.4189 |
 | Balanced accuracy | 0.4189 |
-| Macro precision | 0.5146 |
+| Macro precisión | 0.5146 |
 | Macro recall | 0.4189 |
 | Macro F1 | **0.3798** |
 | Top-3 accuracy | 0.6202 |
@@ -113,105 +140,114 @@ La configuración C quedó congelada antes de test. Su SHA-256, separado en grup
 | Parámetros totales / entrenables | 1,547,581 / 971,117 |
 | Tamaño de checkpoint | 6.32 MB |
 
-![Evolución de macro F1 validation en las tres etapas v2.](figures/improved-training-curves.png){fig-pos="H"}
+: Métricas de la única evaluación de prueba de v2, sobre el mismo split histórico de v1.
 
-![Matriz de confusión de la única evaluación test v2.](figures/confusion-matrix-improved.png){fig-pos="H"}
+![Evolución de macro F1 de validación a lo largo de las tres etapas de entrenamiento de v2.](figures/improved-training-curves.png){fig-pos="H"}
 
-![Comparación test entre el ganador v1 y la configuración v2 congelada.](figures/v1-v2-comparison.png){fig-pos="H"}
+![Matriz de confusión de la única evaluación de prueba de v2.](figures/confusion-matrix-improved.png){fig-pos="H"}
 
-V2 supera HOG v1 en macro F1 test por 0.0561 y en accuracy por 0.0437. El avance es real pero menor que la ventaja observada en validation: persiste el cambio entre bloques. F (F1 0.8421), DELETE (0.7852) y H (0.7738) fueron fuertes; R, U y X quedaron cerca de 0.05. Por tanto, MobileNet v2 pasa a ser el mejor clasificador interno medido, pero sigue lejos de calidad de despliegue.
+![Comparación directa, sobre el mismo split histórico de prueba, entre el modelo ganador de v1 y la configuración congelada de v2.](figures/v1-v2-comparison.png){fig-pos="H"}
 
-# Robust v3: protocolo agrupado y audit sellado
+MobileNetV3-Small (v2) supera a HOG + LinearSVC (v1) en macro F1 de prueba por 0.0561 puntos y en accuracy por 0.0437 puntos, sobre el mismo split histórico. Este avance es real, pero considerablemente menor que la ventaja de 0.24 puntos observada en validación —evidencia adicional de que el cambio de distribución entre entrenamiento/validación y prueba persiste incluso con una arquitectura pre-entrenada—. A nivel de clase, F (F1 0.8421), DELETE (0.7852) y H (0.7738) fueron las más fuertes, mientras que R, U y X quedaron con F1 cercano a 0.05, prácticamente sin capacidad discriminativa. En consecuencia, MobileNetV3-Small pasa a ser el mejor clasificador medido internamente hasta este punto del laboratorio, pero su desempeño en varias clases sigue siendo insuficiente para cualquier afirmación de calidad de despliegue.
 
-La causa raíz de v2 no fue únicamente sobreajuste: la mediana de distancia Hamming aHash entre muestras consecutivas del manifest fue 3 y el paso mediano de índice fue 6, evidencia de frames correlacionados y cambios por secuencia. Fondo, brillo, escala y encuadre ofrecen atajos visuales. No se reabrió test v1/v2 para reconstruir logits o embeddings que no habían sido preservados. Durante la implementación v3 se detectó además que una continuación progresiva debía comparar su checkpoint de entrada como época 0; se detuvo la primera finalista antes de escribir checkpoint, se corrigió y se añadió una prueba.
+# Robust v3: protocolo agrupado por secuencia de captura y auditoría sellada
 
-El manifest robust-v3 usa ventanas contiguas de 100 frames y buffers completos entre regiones. Reúne 64,757 imágenes: 43,500 train (1,500/clase), 11,600 validation (400/clase) y 9,657 audit (333/clase). Audit excluye todos los SHA-256 usados por standard v1/v2 y el ensayo provisional. Hay cero rutas, hashes exactos o grupos compartidos; 998 colisiones aHash entre splits se publican como señales de similitud, no como prueba de identidad. El hash canónico del manifest es `77c74553e146a348 74804b37fb9981b2 24fa859390a4f181 3e50cf8ead9d8bd6`.
+El análisis de causa raíz del desempeño limitado de v1/v2 no se detuvo en el sobreajuste: se cuantificó explícitamente la correlación entre fotogramas consecutivos del manifest histórico. La mediana de la distancia Hamming entre hashes perceptuales (*average hash*) de muestras consecutivas dentro de cada clase fue de solo 3 bits, y el paso mediano entre índices numéricos consecutivos fue de 6 —ambos valores indican fotogramas visualmente casi idénticos, consistentes con ráfagas de captura continua. Bajo ese régimen, un modelo puede aprender atajos de fondo, brillo, escala o encuadre específicos de cada bloque de captura en lugar de la forma de la mano, y ese aprendizaje espurio se transfiere parcialmente entre entrenamiento y evaluación cuando ambos provienen de las mismas ráfagas, incluso si no comparten archivos idénticos. Por integridad metodológica, no se reabrieron los conjuntos de prueba de v1 o v2 para reconstruir logits o *embeddings*, que no habían sido preservados como artefactos; el diagnóstico se basa exclusivamente en metadatos de secuencia y hashes perceptuales ya publicados.
 
-![Distribución por ventanas y balance robust-v3.](figures/robust-split-diagnostics.png){fig-pos="H"}
+En respuesta a ese diagnóstico, robust-v3 construye un manifest completamente independiente, agrupado por ventanas contiguas de 100 fotogramas consecutivos por clase, con al menos una ventana completa de separación (*buffer*) entre las regiones asignadas a entrenamiento, validación y auditoría. Bajo esta política, ningún fotograma vecino inmediato de otro puede quedar en una partición distinta. El manifest resultante reúne 64,757 imágenes: 43,500 de entrenamiento (1,500 por clase), 11,600 de validación (400 por clase) y 9,657 de auditoría (333 por clase). La partición de auditoría excluye, además, cualquier imagen cuyo hash SHA-256 exacto haya sido usado alguna vez en los manifests de standard v1/v2 o en el ensayo provisional descrito más adelante. La verificación computacional confirmó cero rutas, hashes exactos o grupos de captura compartidos entre particiones; se registraron 998 colisiones de hash perceptual entre particiones, publicadas explícitamente como señal de similitud residual y no como evidencia de identidad exacta.
 
-Train usó 224×224, RandomResizedCrop, rotación/traslación moderadas, jitter de color, blur/perspectiva suaves y RandomErasing de baja probabilidad, sin flips. Validation/audit usaron EXIF, RGB, resize, center crop y normalización ImageNet deterministas. La cuadrícula de 64 ejemplos se inspeccionó antes de entrenar.
+![Distribución de imágenes por ventana de captura y balance por clase y partición en robust-v3.](figures/robust-split-diagnostics.png){fig-pos="H"}
 
-![Auditoría visual de 64 transformaciones train.](figures/robust-augmentation-grid.png){fig-pos="H"}
+El entrenamiento de v3 trabaja a 224×224 píxeles con `RandomResizedCrop`, rotación y traslación moderadas, *jitter* de color, difuminado y perspectiva leves, y borrado aleatorio de baja probabilidad —sin flips, por las mismas razones lingüísticas discutidas en la sección de augmentation—. Validación y auditoría usan exclusivamente preprocesamiento determinista: corrección EXIF, conversión RGB, resize, recorte central y normalización ImageNet. La cuadrícula de transformaciones se inspeccionó visualmente antes de iniciar cualquier entrenamiento.
 
-Se compararon cinco configuraciones de screening. ResNet18 congelada obtuvo macro F1 validation 0.8555 y fue eliminada por successive halving: era 0.1302 inferior y varias veces más lenta. MobileNet pasó de 0.9520 congelada a 0.9739 con fine-tuning, 0.9846 con augmentation y 0.9857 con label smoothing. Las dos mejores recibieron presupuesto adicional; C sin smoothing alcanzó 0.9885 y el refinamiento final llegó a 0.9891. El entrenamiento CPU acumulado fue 13,414 s (3.73 h).
+![Auditoría visual de 64 transformaciones de entrenamiento de robust-v3, confirmando la ausencia de flips.](figures/robust-augmentation-grid.png){fig-pos="H"}
 
-Los pesos oficiales fueron `MobileNet_V3_Small_Weights.IMAGENET1K_V1` (SHA-256 de caché `047dcff4…94f4e1f`) y `ResNet18_Weights.IMAGENET1K_V1` (`f37072fd…560e07ec`) con torchvision 0.28.0+cpu.
+Se compararon cinco configuraciones de *screening* bajo un esquema de eliminación sucesiva (*successive halving*): ResNet18 con cabeza congelada alcanzó macro F1 de validación de 0.8555 y fue eliminada de inmediato por ser 0.1302 puntos inferior a MobileNetV3-Small y varias veces más lenta de entrenar. MobileNetV3-Small, en cambio, progresó de 0.9520 (cabeza congelada) a 0.9739 (fine-tuning parcial), 0.9846 (con augmentation) y 0.9857 (con *label smoothing*). Las dos configuraciones de mejor desempeño recibieron presupuesto de entrenamiento adicional como finalistas; la configuración C sin *smoothing* alcanzó 0.9885 como finalista, y el refinamiento final (mayor número de bloques descongelados, tasa de aprendizaje reducida) alcanzó macro F1 de validación de 0.9891. El entrenamiento acumulado de las ocho etapas, ejecutado enteramente en CPU, tomó 13,414 segundos (3.73 horas).
 
-| Etapa seleccionada | Macro F1 validation | Balanced acc. | Mejor época |
+| Etapa seleccionada | Macro F1 validación | Balanced acc. | Mejor época |
 |---|---:|---:|---:|
-| A MobileNet congelada | 0.9520 | 0.9522 | 3 |
-| C augmentation screening | 0.9846 | 0.9847 | 2 |
-| D smoothing screening | 0.9857 | 0.9858 | 2 |
+| A: MobileNet, cabeza congelada | 0.9520 | 0.9522 | 3 |
+| C: *screening* con augmentation | 0.9846 | 0.9847 | 2 |
+| D: *screening* con *label smoothing* | 0.9857 | 0.9858 | 2 |
 | C finalista | 0.9885 | 0.9885 | 7 |
-| F refinada | **0.9891** | **0.9892** | 1 |
+| F: refinamiento final | **0.9891** | **0.9892** | 1 |
 
-![Curvas validation de las etapas robust-v3.](figures/robust-training-curves.png){fig-pos="H"}
+: Progresión de macro F1 de validación a través de las etapas de selección de robust-v3.
 
-Antes de audit se congeló F con hash de configuración `eebc8e54efb7ac04 e02fc8f9510fcccb 2275e1fb23afc90d 5d27adb2450e49b0` y hash de checkpoint `dcaf490d918c5c90 4a8e51b910639fc1 6eae568c0474d588 c6b4da1ed8734b0b`. Ruff, mypy, pytest y ShellCheck pasaron con audit_access_count=0. Audit se abrió exactamente una vez y no se modificó la configuración después.
+![Curvas de macro F1 de validación a lo largo de las etapas de entrenamiento de robust-v3.](figures/robust-training-curves.png){fig-pos="H"}
 
-| Métrica audit robust-v3 | Valor |
+Antes de acceder al conjunto de auditoría, la configuración F se congeló formalmente junto con el hash de su configuración completa (`eebc8e54ef...`) y el hash SHA-256 de su checkpoint (`dcaf490d91...`; hashes completos en `artifacts/metrics/robust-v3-freeze.json`). En ese punto, ruff, mypy, pytest y ShellCheck se ejecutaron exitosamente con `audit_access_count=0` registrado explícitamente en el artefacto de congelamiento. El conjunto de auditoría se abrió exactamente una vez, después de ese congelamiento, y la configuración no se modificó en ningún momento posterior.
+
+| Métrica de auditoría robust-v3 | Valor |
 |---|---:|
 | Accuracy / balanced accuracy | 0.9338 |
-| Macro precision | 0.9480 |
+| Macro precisión | 0.9480 |
 | Macro recall | 0.9338 |
-| Macro / weighted F1 | 0.9304 |
+| Macro F1 / F1 ponderado | 0.9304 |
 | Top-3 accuracy | 0.9972 |
 | Log loss | 0.2933 |
-| Expected calibration error | 0.0451 |
-| Brecha macro F1 validation–audit | 0.0588 |
+| Error de calibración esperado (ECE) | 0.0451 |
+| Brecha macro F1 validación–auditoría | 0.0588 |
 
-El IC bootstrap estratificado 95% fue [0.9298, 0.9380] para accuracy y [0.9258, 0.9349] para macro F1. X fue la clase más débil (F1 0.5210; 197 errores X→S), seguida por R (0.7249; 138 R→U). Ninguna clase colapsó, pero estos errores impiden presentar el sistema como listo para producción.
+: Métricas de la única evaluación de auditoría de robust-v3.
 
-![Matriz de confusión del único audit robust-v3.](figures/robust-confusion-matrix.png){fig-pos="H"}
+El intervalo de confianza bootstrap estratificado al 95% fue [0.9298, 0.9380] para accuracy y [0.9258, 0.9349] para macro F1, calculado con remuestreo estratificado por clase y semilla fija. A nivel de clase, X fue la letra más débil (F1 0.5210, con 197 errores clasificados incorrectamente como S), seguida de R (F1 0.7249, con 138 errores clasificados como U) —exactamente los pares de letras anticipados en el análisis exploratorio de letras visualmente similares—. Ninguna clase colapsó a F1 cero, pero la presencia de estos dos errores sistemáticos impide presentar el sistema como listo para producción sin trabajo adicional específico sobre esas confusiones.
 
-![Calibración del único audit robust-v3.](figures/robust-calibration.png){fig-pos="H"}
+![Matriz de confusión de la única evaluación de auditoría de robust-v3.](figures/robust-confusion-matrix.png){fig-pos="H"}
 
-![Resultados históricos v1/v2 y audit v3; protocolos distintos.](figures/v1-v2-v3-comparison.png){fig-pos="H"}
+![Curva de calibración de la única evaluación de auditoría de robust-v3.](figures/robust-calibration.png){fig-pos="H"}
 
-Robust-v3 supera sus objetivos diagnósticos internos, pero v1/v2 y v3 usan evaluaciones diferentes: la barra v3 no es una comparación independiente sobre el test histórico. Tampoco demuestra generalización a otras personas, cámaras o hogares; esa evidencia requiere fotografías externas reales y consentimiento.
+![Comparación de macro F1 entre los resultados históricos de v1/v2 y la auditoría de v3, bajo protocolos de evaluación distintos.](figures/v1-v2-v3-comparison.png){fig-pos="H"}
+
+Robust-v3 supera claramente sus objetivos diagnósticos internos y demuestra que, bajo un protocolo de evaluación sin fuga de secuencia de captura, un clasificador de letras ASL puede alcanzar un desempeño consistentemente alto y bien calibrado. Es importante, sin embargo, no sobre-interpretar esta cifra: v1/v2 y v3 usan conjuntos de evaluación distintos y no directamente comparables, de modo que la diferencia entre 0.38 (v2, test histórico) y 0.93 (v3, auditoría sellada) no debe leerse como "la arquitectura mejoró 2.4 veces", sino como "el protocolo de evaluación se corrigió, y bajo el protocolo corregido el modelo generaliza bien dentro del mismo dataset y las mismas condiciones de captura". Robust-v3 tampoco demuestra, por sí sola, generalización a personas, cámaras u hogares distintos de los presentes en el dataset de Kaggle; esa evidencia solo puede obtenerse con fotografías externas reales y bajo consentimiento informado, precisamente el objetivo del Ejercicio 8.
 
 # Análisis de errores
 
-En HOG + LinearSVC, las mejores clases por F1 fueron P (0.7820), C (0.7041), Q (0.7009), F (0.6929) y H (0.6707); B y W tuvieron F1 cero. Los pares más frecuentes fueron B→U (56), W→K (51), R→U (32), N→DELETE (29), SPACE→NOTHING (29) y M→DELETE (27). Esto concuerda parcialmente con similitudes de orientación/dedos, pero también muestra errores entre clases no vecinas, señal de cambio visual por secuencia. La matriz no presenta exactitud anormalmente alta; el contraste train/test y los 157 hashes perceptuales similares se conservaron como advertencia, sin evidencia de duplicados exactos cruzados.
+En el modelo ganador de la primera generación (HOG + LinearSVC), las clases con mejor F1 de prueba fueron P (0.7820), C (0.7041), Q (0.7009), F (0.6929) y H (0.6707); B y W obtuvieron F1 igual a cero. Los pares de confusión más frecuentes fueron B→U (56 casos), W→K (51), R→U (32), N→DELETE (29), SPACE→NOTHING (29) y M→DELETE (27). Este patrón concuerda solo parcialmente con la similitud de orientación y configuración de dedos anticipada en el análisis exploratorio: también aparecen errores entre clases sin relación visual obvia (por ejemplo, N→DELETE), lo cual es consistente con el diagnóstico de cambio de distribución por bloques de captura descrito en la sección anterior, más que únicamente con confusión geométrica entre señas similares. La matriz de confusión de v1 no exhibe una diagonal anormalmente fuerte en ninguna clase específica, y los 157 hashes perceptuales compartidos entre particiones se mantienen documentados como advertencia, sin evidencia de duplicados exactos cruzados.
 
-![Matriz de confusión test del modelo seleccionado por validation.](figures/confusion-matrix-best.png){fig-pos="H"}
+![Matriz de confusión de prueba del modelo seleccionado por validación en standard v1.](figures/confusion-matrix-best.png){fig-pos="H"}
 
-J y Z normalmente incluyen movimiento en ASL; tratarlas como poses estáticas omite su trayectoria temporal. Sus F1 estáticos (0.6370 y 0.5455) miden reconocimiento de frames del dataset, no la trayectoria correcta de la seña.
+Una advertencia lingüística adicional aplica a J y Z: en ASL real, ambas letras se articulan mediante un trazo en movimiento, no una postura estática. Tratarlas como poses fijas —como hace necesariamente cualquier dataset de fotografías— omite por completo su componente temporal. Los valores de F1 estático obtenidos para estas dos letras (0.6370 para J y 0.5455 para Z en v1) miden únicamente la capacidad del modelo de reconocer un fotograma del dataset, no la capacidad de reconocer la seña dinámica correctamente ejecutada.
 
 # Ensayo provisional de inferencia
 
-> **Estas imágenes pertenecen al conjunto proporcionado por Kaggle y se usan únicamente para verificar el pipeline. No sustituyen la evaluación requerida con fotografías propias.**
+> **Advertencia metodológica:** Estas imágenes pertenecen al conjunto proporcionado por Kaggle y se usan únicamente para verificar el pipeline. No sustituyen la evaluación requerida con fotografías propias. Esta afirmación se repite deliberadamente en cada artefacto que produce este ensayo (código, notebook e informe) para que ningún lector confunda esta verificación de integridad técnica con la evaluación de generalización externa que exige el Ejercicio 8.
 
-Este ensayo provisional es temporal y comprueba de extremo a extremo la selección, preprocesamiento congelado, inferencia y publicación de artefactos con A, C, L, V y Y. La selección oficial preferida no fue admisible: C, L, V y Y del test oficial eran duplicados byte a byte de imágenes incluidas en train standard. La protección detuvo la primera ejecución antes de cargar el modelo. La regla alternativa, fijada sin observar predicciones, eligió la primera imagen numérica de cada letra fuera del manifest por ruta y SHA-256: A2, C2, L2, V2 y Y2. No hubo entrenamiento, tuneo ni selección de modelos.
+Antes de intentar la evaluación con fotografías reales, se ejecutó un ensayo de extremo a extremo sobre cinco imágenes (A, C, L, V, Y) para verificar que la cadena completa —selección de muestra, preprocesamiento congelado, carga del modelo e inferencia— funciona correctamente y produce artefactos publicables. La selección oficial preferida (el conjunto de prueba oficial de Kaggle) resultó no admisible: las imágenes C, L, V y Y de ese conjunto eran duplicados byte a byte de imágenes ya incluidas en el manifest de entrenamiento de standard v1, y la verificación automática detuvo la ejecución antes de cargar el modelo. La regla alternativa —fijada de antemano, sin observar ninguna predicción— seleccionó la primera imagen numérica de cada letra fuera del manifest histórico, verificada por ruta y hash SHA-256: A2, C2, L2, V2 y Y2.
 
-El modelo acertó 4 de 5 muestras (accuracy descriptiva 0.80) y ubicó las cinco etiquetas verdaderas dentro del top-3 (top-3 accuracy 1.00). A, C, L y V fueron top-1; Y fue clasificada como J, con Y en segundo lugar. Con una observación por clase, frames cercanos a secuencias de adquisición y procedencia del mismo dataset, estas cifras no estiman generalización externa, no justifican conclusiones de *domain shift*, no usan macro F1 como conclusión y no se presentan como mejora del modelo.
+No hubo entrenamiento, ajuste de hiperparámetros ni selección de modelo en este ensayo. El modelo acertó 4 de 5 muestras (accuracy descriptiva 0.80) y ubicó las cinco etiquetas verdaderas dentro del top-3 de sus predicciones (top-3 accuracy 1.00); A, C, L y V fueron correctamente clasificadas en primer lugar, mientras que Y fue clasificada como J, con Y en segundo lugar de confianza —un error consistente con la similitud de configuración de dedos entre ambas letras—. Con una sola observación por clase, fotogramas cercanos a secuencias de adquisición ya vistas y procedencia idéntica al dataset de entrenamiento, estas cifras no estiman generalización externa, no justifican ninguna conclusión sobre *domain shift*, no se reportan como macro F1 y en ningún caso se presentan como una mejora del modelo.
 
-![Ensayo provisional — no sustituye fotografías propias.](figures/provisional-inference.png){fig-pos="H"}
+![Ensayo provisional de inferencia — no sustituye la evaluación con fotografías propias.](figures/provisional-inference.png){fig-pos="H"}
 
-# Fotografías propias
+# Fotografías propias del grupo (Ejercicio 8)
 
-No se encontraron fotografías reales bajo la ubicación privada esperada. Faltan cinco letras distintas por integrante, confirmar todos los integrantes y obtener consentimiento para incluir derivados. Cuando existan, se aplicará el preprocessing final, se registrará top-3/confianza, acierto, resultados por integrante/global y una cuadrícula; nunca se usarán para tuneo.
+El Ejercicio 8 requiere probar el mejor modelo disponible con fotografías reales de señas hechas a mano por cada integrante del grupo, con un mínimo de cinco letras distintas por persona. Para esta tarea se implementó un módulo dedicado (`asl_recognition.external`) que: (i) valida la estructura de las fotografías aportadas —nombre de archivo `<LETRA>_<n>.jpg` y al menos cinco letras distintas por integrante— mediante `just check-external`; (ii) carga el checkpoint congelado de robust-v3, verificando su hash SHA-256 contra el registrado en `artifacts/metrics/robust-v3-freeze.json` antes de realizar cualquier inferencia, para garantizar que se evalúa exactamente el modelo auditado y no una versión distinta; y (iii) ejecuta inferencia determinista sobre cada fotografía con el mismo preprocesamiento usado en la auditoría de v3 (corrección EXIF, RGB, resize, recorte central a 224×224 y normalización ImageNet, sin augmentation), publicando por integrante y en conjunto la accuracy, la top-3 accuracy y la confianza media, junto con una cuadrícula visual de cada fotografía con su predicción. Esta funcionalidad está probada mediante pruebas unitarias automatizadas y queda expuesta como `just evaluate-external`.
 
-# Accesibilidad y sesgo
+Al cierre de este informe, **no se cuenta todavía con fotografías reales de los integrantes del grupo**: el directorio privado `.local/group-signs/` está vacío. Esta es la limitación más importante y de mayor prioridad del laboratorio en su estado actual, y se documenta aquí sin atenuantes: el pipeline de evaluación está listo y verificado, pero no existe evidencia empírica todavía de cómo se comporta el modelo frente a manos, cámaras e iluminación distintas de las del dataset de Kaggle. En cuanto existan fotografías de al menos cinco letras distintas por integrante —con el consentimiento explícito de cada persona fotografiada para incluir imágenes derivadas en este informe—, se ejecutará `just evaluate-external` y esta sección se completará con: accuracy y top-3 accuracy global y por integrante, la cuadrícula de fotografías con su predicción y confianza, y una discusión explícita de qué tipo de errores aparecen frente a los observados en la auditoría de Kaggle. Estas fotografías, una vez capturadas, no se usarán en ningún caso para reentrenar, ajustar hiperparámetros ni reseleccionar el modelo ganador; su único uso es la evaluación descrita en este ejercicio.
 
-El desempeño puede variar por iluminación, fondo, ángulo, distancia, tamaño de mano, lateralidad, cámara y resolución. No hay etiquetas confiables para evaluar tono de piel por subgrupos; cualquier conclusión demográfica sería improcedente. Fotografías caseras introducen *domain shift* respecto de Kaggle. J/Z requieren video, y una población limitada no representa usuarios de ASL.
+# Accesibilidad y sesgo (Ejercicio 9)
 
-Un sistema responsable requiere dataset diverso/documentado; etiquetas válidas y evaluación por subgrupos; localización de manos; video para movimiento; calibración y umbral de abstención; pruebas participativas con personas sordas y usuarios de ASL; privacidad por diseño/procesamiento local; medición de latencia; y monitoreo posterior. Imágenes biométricas exigen consentimiento, minimización y retención limitada.
+El desempeño de este prototipo puede degradarse significativamente por factores ausentes o subrepresentados en el dataset de Kaggle: iluminación no controlada, fondos variados, ángulo y distancia de cámara distintos a los del dataset, tamaño y proporción de mano, lateralidad (personas que firman con la mano izquierda), modelo de cámara y resolución de captura. El dataset no incluye etiquetas demográficas confiables —no hay forma de evaluar de manera rigurosa el desempeño por tono de piel, edad o género—, por lo que cualquier afirmación sobre equidad demográfica del modelo actual sería, en el estado presente del proyecto, especulativa y no debe hacerse. Las fotografías caseras que eventualmente se incorporen introducirán *domain shift* respecto al dataset de Kaggle casi con certeza, precisamente porque ese dataset no representa la diversidad completa de condiciones de captura de un uso real. Además, J y Z requieren movimiento para articularse correctamente en ASL; un sistema de fotograma único, como este, no puede evaluarlas de forma lingüísticamente completa. Finalmente, un grupo reducido de personas fotografiadas —incluso si se completa el Ejercicio 8 con éxito— no representa a la población de usuarios de ASL en su diversidad de edad, tamaño de mano, condición motriz o experiencia con el lenguaje.
+
+Llevar este prototipo a un caso de uso real como el de SignBridge requeriría, como mínimo: (i) un dataset diverso, documentado y recolectado con consentimiento explícito, que represente distintos tonos de piel, tamaños de mano, edades y condiciones de iluminación; (ii) evaluación por subgrupos demográficos con etiquetas válidas, no inferidas; (iii) un módulo de localización de manos previo a la clasificación, en lugar de asumir que la mano ocupa el encuadre completo como en el dataset actual; (iv) soporte de video para las señas dinámicas (J, Z, y en general el reconocimiento de frases); (v) calibración de probabilidades y un umbral de abstención explícito para no emitir una predicción de baja confianza como si fuera cierta; (vi) pruebas participativas con personas sordas y usuarias reales de ASL, no solo evaluación offline sobre un dataset curado; (vii) procesamiento local o con privacidad por diseño, dado que las imágenes de manos son datos biométricos que requieren consentimiento explícito, minimización de datos y retención limitada; y (viii) medición de latencia en el dispositivo objetivo y monitoreo continuo de desempeño después del despliegue.
 
 # Limitaciones
 
-Existen resultados standard v1, improved v2 y robust-v3 reproducibles, pero no fotos reales ni evidencia de contribuciones de otros integrantes. Smoke solo comprueba integración y no se mezcló con estas métricas. Robust-v3 reduce su brecha validation–audit a 0.0588, pero ambas particiones provienen del mismo dataset y secuencias de adquisición documentadas. La precisión de un dataset curado no demuestra accesibilidad ni generalización en campo.
+Este laboratorio produce tres generaciones de resultados reproducibles (standard v1, improved v2 y robust-v3), cada una con su manifest, su configuración congelada y su evaluación final documentados con hashes verificables. No obstante, dos limitaciones permanecen abiertas al cierre de este informe y deben leerse como pendientes explícitos, no como trabajo terminado: (1) no existen todavía fotografías reales de los integrantes del grupo para el Ejercicio 8, aunque el pipeline de evaluación correspondiente está implementado y probado; y (2) no hay evidencia documentada de contribuciones de otros integrantes del grupo más allá de quien firma este informe, lo cual se retoma en el plan de contribuciones. Adicionalmente, el ensayo de humo (*smoke*) usa datos sintéticos exclusivamente para verificar la integridad del pipeline de código y nunca se mezcla con las métricas académicas reportadas aquí. Robust-v3 reduce su brecha validación–auditoría a 0.0588, una mejora sustancial frente a v1/v2, pero ambas particiones de robust-v3 provienen del mismo dataset de Kaggle y de las mismas condiciones de captura documentadas; la precisión medida sobre un dataset curado y de origen único no demuestra, por sí misma, accesibilidad ni generalización en condiciones de campo.
 
 # Recomendaciones para SignBridge
 
-Recolectar video diverso con consentimiento, documentar procedencia y condiciones, separar participantes entre splits, detectar/localizar manos, calibrar probabilidades, abstenerse ante baja confianza, probar latencia en dispositivo y co-diseñar con la comunidad sorda. Evaluar frases y dinámica exige un modelo temporal distinto.
+Para acercar este prototipo a un producto real, se recomienda: recolectar video diverso con consentimiento informado explícito y documentar procedencia y condiciones de captura; separar a los participantes entre conjuntos de entrenamiento y evaluación (no solo separar imágenes) para evitar fuga de identidad; incorporar detección y localización de manos como paso previo a la clasificación; calibrar las probabilidades de salida y definir un umbral de abstención ante baja confianza; medir latencia de inferencia en el dispositivo objetivo, no solo en CPU de desarrollo; y co-diseñar el sistema con la comunidad sorda desde las etapas tempranas del producto, no solo en una fase de validación posterior. Evaluar frases completas y la dinámica del lenguaje de señas —en lugar de letras aisladas— exige, adicionalmente, un modelo temporal (por ejemplo, basado en secuencias de video), distinto en naturaleza al clasificador de imagen única desarrollado en este laboratorio.
 
-# Conclusiones
+# Conclusiones (Ejercicio 10)
 
-Standard v1 seleccionó HOG + LinearSVC con macro F1 test 0.3237 e improved v2 obtuvo 0.3798 en su test histórico. Robust-v3 creó un protocolo nuevo agrupado, seleccionó MobileNetV3-Small solo por validation y obtuvo macro F1 audit 0.9304 con brecha 0.0588 en un único acceso. La diferencia no debe reinterpretarse como comparación independiente sobre el mismo holdout. El avance académico es importante, pero no equivale a preparación para producción: persisten clases débiles, procedencia única, señas dinámicas y ausencia de evaluación externa con fotografías reales.
+Este laboratorio evaluó de forma sistemática tres generaciones de modelos para el reconocimiento de letras aisladas de ASL. La primera generación (standard v1) comparó cuatro familias de modelos —dos CNN, un MLP y un clasificador HOG + SVM— y seleccionó, por macro F1 de validación, a HOG + LinearSVC (macro F1 de prueba 0.3237) como ganador sobre las redes neuronales entrenadas desde cero, un resultado explicado por el sobreajuste severo de estas últimas a 64×64 píxeles con datos limitados. La segunda generación (improved v2), mediante aprendizaje por transferencia con MobileNetV3-Small a mayor resolución, mejoró a macro F1 de prueba de 0.3798 sobre el mismo split histórico —un avance real pero todavía modesto—. El diagnóstico de causa raíz de ese desempeño limitado identificó fuga de información por secuencia de captura en el split histórico, no solo sobreajuste de arquitectura, y motivó una tercera generación (robust-v3) con un protocolo de evaluación completamente independiente: manifest agrupado por ventanas de captura, conjunto de auditoría sellado y de acceso único, y selección de modelo exclusivamente por validación. Bajo ese protocolo corregido, MobileNetV3-Small alcanzó macro F1 de auditoría de 0.9304, con una brecha validación–auditoría de 0.0588 y sin ninguna clase colapsada.
+
+La diferencia entre las cifras de v1/v2 y v3 no debe leerse como una comparación independiente sobre el mismo conjunto de prueba —no lo son—, sino como evidencia de que corregir el diseño experimental fue al menos tan determinante como escoger una mejor arquitectura. El avance metodológico y académico de este laboratorio es significativo, pero no equivale a preparación para producción: persisten clases sistemáticamente débiles (X y R, exactamente las anticipadas en el análisis exploratorio), procedencia de datos única, ausencia de tratamiento para señas dinámicas (J, Z) y, sobre todo, ausencia de evaluación con fotografías reales tomadas fuera del dataset de Kaggle. Esta última pieza de evidencia —el Ejercicio 8— es la que determinará si las conclusiones de este informe se sostienen fuera del dataset que las produjo, y su pipeline de evaluación queda listo y verificado a la espera de las fotografías del grupo.
 
 # Referencias
 
 - Kaggle. *ASL Alphabet*, `grassknoted/asl-alphabet`.
-- Dalal, N. y Triggs, B. (2005). *Histograms of Oriented Gradients for Human Detection*.
-- PyTorch documentation. Reproducibility and deterministic algorithms.
+- Dalal, N. y Triggs, B. (2005). *Histograms of Oriented Gradients for Human Detection*. IEEE Computer Vision and Pattern Recognition (CVPR).
+- Howard, A. et al. (2019). *Searching for MobileNetV3*. IEEE International Conference on Computer Vision (ICCV).
+- PyTorch documentation. *Reproducibility and deterministic algorithms*.

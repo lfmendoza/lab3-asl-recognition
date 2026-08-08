@@ -15,7 +15,12 @@ from .data import (
     manifest_digest,
     validate_no_overlap,
 )
-from .external import external_manifest, validate_external_requirements
+from .external import (
+    evaluate_external,
+    external_manifest,
+    validate_external_requirements,
+    verify_external,
+)
 from .improved import run_improved, verify_improved
 from .provisional import evaluate_provisional, verify_provisional
 from .robust import (
@@ -100,7 +105,14 @@ def main() -> None:
     robust_freeze = sub.add_parser("freeze-robust"); robust_freeze.add_argument("--config", type=Path, default=ROOT / "configs/robust-v3.yaml"); robust_freeze.add_argument("--manifest", type=Path, default=ROOT / "artifacts/manifests/robust-v3.csv"); robust_freeze.add_argument("--overwrite", action="store_true")
     robust_audit = sub.add_parser("evaluate-robust-audit"); robust_audit.add_argument("--config", type=Path, default=ROOT / "configs/robust-v3.yaml"); robust_audit.add_argument("--manifest", type=Path, default=ROOT / "artifacts/manifests/robust-v3.csv")
     sub.add_parser("verify-robust")
-    sub.add_parser("external-check"); sub.add_parser("verify-published")
+    sub.add_parser("external-check")
+    evaluate_ext = sub.add_parser("evaluate-external")
+    evaluate_ext.add_argument("--group-signs-root", type=Path, default=ROOT / ".local/group-signs")
+    evaluate_ext.add_argument("--freeze", type=Path, default=ROOT / "artifacts/metrics/robust-v3-freeze.json")
+    evaluate_ext.add_argument("--config", type=Path, default=ROOT / "configs/robust-v3.yaml")
+    evaluate_ext.add_argument("--overwrite", action="store_true")
+    sub.add_parser("verify-external")
+    sub.add_parser("verify-published")
     args = parser.parse_args()
     if args.command == "download": download(args.destination)
     elif args.command == "prepare": prepare(args.config, args.fast)
@@ -119,6 +131,8 @@ def main() -> None:
     elif args.command == "evaluate-robust-audit": evaluate_robust_audit(args.config, args.manifest)
     elif args.command == "verify-robust": verify_robust()
     elif args.command == "external-check": external_check()
+    elif args.command == "evaluate-external": evaluate_external(args.group_signs_root, args.freeze, args.config, args.overwrite)
+    elif args.command == "verify-external": verify_external()
     elif args.command == "verify-published": verify_published()
 
 
