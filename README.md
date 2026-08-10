@@ -1,6 +1,6 @@
 # Laboratorio 3 — Reconocimiento de letras ASL
 
-Proyecto reproducible de CC3084 Data Science para clasificar 29 categorías del dataset `grassknoted/asl-alphabet`: A–Z, DELETE, NOTHING y SPACE. Autor identificado: **Luis Fernando Mendoza Alvarez (19644)**. Es un clasificador de letras aisladas, no un traductor completo de ASL.
+Proyecto reproducible de CC3084 Data Science para clasificar 29 categorías del dataset `grassknoted/asl-alphabet`: A–Z, DELETE, NOTHING y SPACE. Autor identificado: **Luis Fernando Mendoza Alvarez (19644) y Pablo Cabrera (231156)**. Es un clasificador de letras aisladas, no un traductor completo de ASL.
 
 ## Inicio rápido
 
