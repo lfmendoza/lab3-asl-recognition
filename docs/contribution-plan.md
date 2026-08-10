@@ -1,19 +1,22 @@
 # Plan de contribuciones
 
-La guía del laboratorio establece explícitamente que "la evaluación de cada integrante del grupo será de acuerdo con sus contribuciones al trabajo grupal, es necesario versionar". Al 2026-08-07, el historial de Git de este repositorio solo contiene commits de una identidad verificable: **Luis Fernando Mendoza Alvarez (19644)**. No se recupera del historial ninguna otra identidad de integrante, y este documento no inventa autoría que no esté respaldada por commits reales.
+La guía del laboratorio establece explícitamente que "la evaluación de cada integrante del grupo será de acuerdo con sus contribuciones al trabajo grupal, es necesario versionar". Este documento registra únicamente contribuciones respaldadas por commits reales en el historial de Git de este repositorio; no atribuye autoría que no esté verificada.
 
-## Acción pendiente antes de la entrega final (09/08/2026 23:59)
+## Integrantes confirmados
 
-1. Confirmar la lista completa de integrantes del grupo, con nombre completo y carnet o usuario de GitHub.
-2. Cada integrante real debe realizar al menos un commit con su propia identidad de Git (`git config user.name` / `user.email` correctos) sobre una contribución verificable: EDA/datos, modelos/tuneo, evaluación/reporte, o pruebas/CI.
-3. Cada integrante debe aportar sus propias fotografías para el Ejercicio 8 en `.local/group-signs/<integrante>/<LETRA>_<n>.jpg` (mínimo cinco letras distintas), con consentimiento explícito para que las cuadrículas derivadas —no las fotografías originales— se incluyan en el informe publicado.
-4. Antes de la entrega, actualizar la tabla siguiente con responsabilidades reales y enlaces a commits reales; no se debe registrar una contribución que no tenga un commit verificable que la respalde.
+| Integrante | Carnet | Identidad de Git | Área de contribución | Evidencia |
+|---|---|---|---|---|
+| Luis Fernando Mendoza Alvarez | 19644 | `Fernando Mendoza <23531406+lfmendoza@users.noreply.github.com>` | EDA, preprocesamiento, modelos (CNN compacta y profunda, MLP, HOG+SVM), transferencia de aprendizaje (improved v2), protocolo robust-v3, evaluación, informe, pipeline de fotografías propias, CI | Commits `6dbc271`, `98c8130`, `63f2246`, `12e5543`, `dc7f2b7`, `1d37411` |
+| Pablo Cabrera | 231156 | `Pablo Cabrera <pabyiart28@gmail.com>` | Cierre del Ejercicio 8 (protocolo de captura de señas propias y ejecución de la evaluación externa), plan de contribuciones y trazabilidad de autoría, revisión de cobertura de rúbrica | Commits a partir de `2026-08-09`; ver `git log --author="Pablo Cabrera"` |
 
-## Registro de contribuciones
+## Estado al 2026-08-09 (día de entrega)
 
-| Integrante | Carnet / usuario | Área de contribución | Commits representativos |
-|---|---|---|---|
-| Luis Fernando Mendoza Alvarez | 19644 | EDA, preprocesamiento, modelos (CNN, MLP, HOG+SVM), transferencia de aprendizaje, protocolo robust-v3, evaluación, reporte, pipeline de fotografías propias | Ver `git log` |
-| _Pendiente_ | _Pendiente_ | _Pendiente_ | _Pendiente_ |
+La evidencia computacional de los ejercicios 1–7, 9 y 10 está completa, publicada y verificable por hash en `artifacts/metrics/`. El único ejercicio sin evidencia empírica es el **8**: el módulo de evaluación (`asl_recognition.external`, expuesto como `just check-external` / `just evaluate-external`) está implementado y cubierto por pruebas, pero `.local/group-signs/` no contiene todavía fotografías reales.
 
-Este documento se actualizará en cuanto se confirmen los integrantes restantes; la autoría no se deduce de archivos copiados ni de la mera pertenencia nominal al grupo.
+### Pendientes de cierre
+
+1. **Fotografías propias.** Cada integrante aporta un mínimo de cinco letras distintas en `.local/group-signs/<integrante>/<LETRA>_<n>.jpg`, con consentimiento explícito para publicar las cuadrículas derivadas —no las fotografías originales— en el informe. Las imágenes permanecen sin versionar (`.local/` está en `.gitignore`).
+2. **Ejecución de la evaluación externa.** El checkpoint congelado `artifacts/runs/robust-v3/F_refined_winner.pt` está excluido del versionado, por lo que la evaluación se ejecuta en el entorno que conserva ese archivo y valida su SHA-256 contra `artifacts/metrics/robust-v3-freeze.json`. Estas fotografías no se usan en ningún caso para reentrenar, ajustar hiperparámetros ni reseleccionar el modelo.
+3. **Actualización del informe.** Tras la evaluación, completar la sección "Fotografías propias del grupo (Ejercicio 8)" de `reports/lab3-report.qmd` y la celda correspondiente del notebook, y regenerar los entregables con `just report`.
+
+Este documento se actualiza conforme se acumulan commits; no se registra ninguna contribución que carezca de un commit que la respalde.
